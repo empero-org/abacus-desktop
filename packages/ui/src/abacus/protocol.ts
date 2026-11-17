@@ -173,8 +173,13 @@ export interface InitializeResult {
   maxSteps?: number;
   /** Characters of tool output kept before truncation (capability `agentLimits`). */
   toolOutputLimit?: number;
+  /** What the bash tool runs commands through on Windows (capability `windowsShell`). */
+  windowsShell?: WindowsShell;
   thread: ThreadSnapshot;
 }
+
+/** The shell behind abacus's bash tool on Windows; elsewhere it is always bash. */
+export type WindowsShell = "cmd" | "powershell";
 
 /** What fills the context, by kind (`thread/context/read`, CLI 0.7.7 and later). */
 export interface ContextUse {
@@ -236,6 +241,7 @@ export interface ConfigValueResult {
   idleCompaction?: boolean;
   maxSteps?: number;
   toolOutputLimit?: number;
+  windowsShell?: WindowsShell;
 }
 
 export type WritableConfigKey =
@@ -244,7 +250,8 @@ export type WritableConfigKey =
   | "mode"
   | "idle_compaction"
   | "max_steps"
-  | "tool_output_limit";
+  | "tool_output_limit"
+  | "windows_shell";
 
 /** The agent's limits, as `max_steps` and `tool_output_limit` set them. */
 export interface AgentLimits {

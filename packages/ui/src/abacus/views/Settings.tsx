@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select.js";
 import { useAbacus } from "../context.js";
-import type { AgentMode, ReasoningEffort } from "../protocol.js";
+import type { AgentMode, ReasoningEffort, WindowsShell } from "../protocol.js";
 import { ProfileList } from "./Profiles.js";
 import { ProviderList } from "./Providers.js";
 import { LimitInput } from "./Form.js";
@@ -164,6 +164,11 @@ const MODE_HINTS: Record<AgentMode, string> = {
   yolo: "Everything runs without review or asking, for this session.",
 };
 
+const SHELLS: { value: WindowsShell; label: string }[] = [
+  { value: "cmd", label: "cmd" },
+  { value: "powershell", label: "PowerShell" },
+];
+
 const TOGGLE: { value: "on" | "off"; label: string }[] = [
   { value: "on", label: "On" },
   { value: "off", label: "Off" },
@@ -191,6 +196,10 @@ function Agent() {
   const canIdleCompact = useAbacus((state) => Boolean(state.capabilities.idleCompaction));
   const limits = useAbacus((state) => state.agentLimits);
   const setAgentLimit = useAbacus((state) => state.setAgentLimit);
+  // Set only when the project's abacus runs on Windows, which may not be this
+  // computer: a project on a server runs the server's shell.
+  const windowsShell = useAbacus((state) => state.windowsShell);
+  const setWindowsShell = useAbacus((state) => state.setWindowsShell);
   const running = Boolean(thread?.turnId);
   // An abacus before 0.7.7 saves settings only between turns.
   const midTurn = useAbacus((state) => Boolean(state.capabilities.settingsMidTurn));
@@ -299,6 +308,18 @@ function Agent() {
               />
             </Row>
           </>
+        ) : null}
+        {windowsShell ? (
+          <Row
+            label="Shell"
+            hint="What the agent's bash tool runs commands through on Windows. The tool tells the model which, so it writes the right syntax."
+          >
+            <Segmented
+              value={windowsShell}
+              options={SHELLS}
+              onChange={(shell) => void setWindowsShell(shell)}
+            />
+          </Row>
         ) : null}
       </Section>
       <Section

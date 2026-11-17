@@ -83,6 +83,8 @@ export function createAbacusStore(bridge: AbacusBridge) {
       if (result.idleCompaction !== undefined) set({ idleCompaction: result.idleCompaction });
       const limits = limitsOf(result);
       if (limits) set({ agentLimits: limits });
+      if (result.windowsShell !== undefined && get().capabilities.windowsShell)
+        set({ windowsShell: result.windowsShell });
       const thread = get().thread;
       if (!thread) return;
       set({
@@ -192,6 +194,7 @@ export function createAbacusStore(bridge: AbacusBridge) {
       needsSetup: false,
       idleCompaction: true,
       agentLimits: null,
+      windowsShell: null,
       profiles: [],
       providers: [],
       presets: [],
@@ -258,6 +261,8 @@ export function createAbacusStore(bridge: AbacusBridge) {
             needsSetup: init.needsSetup ?? false,
             idleCompaction: init.idleCompaction ?? true,
             agentLimits: limitsOf(init),
+            // Only an abacus running on Windows has a shell to pick.
+            windowsShell: init.capabilities?.windowsShell ? (init.windowsShell ?? "cmd") : null,
             catalogs: {},
             thread: threadFromSnapshot(init.thread),
             phase: "ready",

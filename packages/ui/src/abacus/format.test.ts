@@ -25,7 +25,9 @@ describe("task figures", () => {
   });
 
   it("says what a worker is doing in words", () => {
+    expect(toolActivity("bash")).toBe("Running a command");
     expect(toolActivity("run_command")).toBe("Running a command");
+    expect(toolActivity("fetch")).toBe("Reading a web page");
     expect(toolActivity("web_search")).toBe("Searching the web");
     expect(toolActivity("git_log")).toBe("Checking git");
     expect(toolActivity("mcp__linear__search")).toBe("Using mcp__linear__search");

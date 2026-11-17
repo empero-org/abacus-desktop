@@ -150,7 +150,7 @@ describe("applyNotification", () => {
           item: {
             id: "c1",
             type: "commandExecution",
-            name: "run_command",
+            name: "bash",
             command: "cargo test",
             status: "awaitingApproval",
           },
@@ -163,7 +163,7 @@ describe("applyNotification", () => {
           item: {
             id: "c1",
             type: "commandExecution",
-            name: "run_command",
+            name: "bash",
             command: "cargo test",
             status: "completed",
             output: "ok",
@@ -327,7 +327,7 @@ describe("pending requests", () => {
         turnId: "x",
         itemId: "c1",
         startedAtMs: 0,
-        tool: "run_command",
+        tool: "bash",
         command: "rm -rf build",
         cwd: "/work",
         availableDecisions: ["accept" as const, "decline" as const],

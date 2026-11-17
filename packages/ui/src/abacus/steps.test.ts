@@ -8,7 +8,7 @@ const thought = (id: string): Item => ({ id, type: "reasoning", text: "hmm" });
 const ran = (id: string): Item => ({
   id,
   type: "commandExecution",
-  name: "run_command",
+  name: "bash",
   command: "cargo test",
   status: "completed",
 });

@@ -1,7 +1,7 @@
 // The window's actions on how the agent runs: its mode, effort, idle
-// compaction and limits, each one `config/value/write` key, and the
-// terminal's commands that answer with text (`/memory`, `/goal`, `/usage`,
-// `/tools`, `/repair`), whose answer joins the transcript.
+// compaction, limits and Windows shell, each one `config/value/write` key,
+// and the terminal's commands that answer with text (`/memory`, `/goal`,
+// `/usage`, `/tools`, `/repair`), whose answer joins the transcript.
 
 import type { AbacusBridge } from "./bridge.js";
 import type { CommandResult, ConfigValueResult, WritableConfigKey } from "./protocol.js";
@@ -20,7 +20,12 @@ interface Helpers {
 
 type AgentActions = Pick<
   AbacusState,
-  "setMode" | "setReasoningEffort" | "setIdleCompaction" | "setAgentLimit" | "runCommand"
+  | "setMode"
+  | "setReasoningEffort"
+  | "setIdleCompaction"
+  | "setAgentLimit"
+  | "setWindowsShell"
+  | "runCommand"
 >;
 
 export function agentActions(
@@ -39,6 +44,7 @@ export function agentActions(
     setReasoningEffort: (effort) => write("reasoning_effort", effort),
     setIdleCompaction: (enabled) => write("idle_compaction", enabled),
     setAgentLimit: (key, value) => write(key, value),
+    setWindowsShell: (shell) => write("windows_shell", shell),
 
     runCommand: (name, argument, quiet = false) =>
       guard(async () => {

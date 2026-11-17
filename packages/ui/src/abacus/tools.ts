@@ -1,6 +1,8 @@
 // How a tool call reads in the transcript: "Read src/lib.rs", "Ran cargo test".
 // Names are abacus's built-in tools; anything else (MCP, plugins) falls back to
-// a generic verb by item type.
+// a generic verb by item type. Retired names stay, because older sessions'
+// transcripts still hold them: `run_command` is now `bash`, `read_page` is
+// `fetch`, `read_files` and `list_files` folded into `read_file` and `glob`.
 
 import type { ToolItemType, ToolStatus } from "./protocol.js";
 
@@ -8,6 +10,7 @@ import type { ToolItemType, ToolStatus } from "./protocol.js";
 type Verbs = readonly [string, string, string];
 
 const BUILT_IN: Record<string, Verbs> = {
+  bash: ["Running", "Ran", "run"],
   run_command: ["Running", "Ran", "run"],
   run_python: ["Running Python:", "Ran Python:", "run Python:"],
   read_file: ["Reading", "Read", "read"],
@@ -15,6 +18,7 @@ const BUILT_IN: Record<string, Verbs> = {
   list_files: ["Listing", "Listed", "list"],
   glob: ["Finding", "Found", "find"],
   grep: ["Searching", "Searched", "search"],
+  fetch: ["Reading", "Read", "read"],
   read_page: ["Reading", "Read", "read"],
   web_search: ["Searching the web for", "Searched the web for", "search the web for"],
   tool_search: ["Looking up", "Looked up", "look up"],
@@ -103,9 +107,11 @@ export function toolSubject(name: string, command: string | undefined): string {
 }
 
 const ACTIVITY: Record<string, string> = {
+  bash: "Running a command",
   run_command: "Running a command",
   run_python: "Running Python",
   web_search: "Searching the web",
+  fetch: "Reading a web page",
   read_page: "Reading a web page",
   read_file: "Reading files",
   read_files: "Reading files",

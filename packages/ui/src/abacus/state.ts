@@ -24,6 +24,7 @@ import type {
   ProviderEntry,
   ReasoningEffort,
   ThreadSummary,
+  WindowsShell,
 } from "./protocol.js";
 import type { QueuedMessage } from "./queue.js";
 import type { ThreadView } from "./thread.js";
@@ -87,6 +88,8 @@ export interface AbacusState {
   idleCompaction: boolean;
   /** How far one turn may go; null when the app server cannot change it. */
   agentLimits: AgentLimits | null;
+  /** The shell behind the bash tool, for an abacus running on Windows; null elsewhere. */
+  windowsShell: WindowsShell | null;
   profiles: ProfileEntry[];
   providers: ProviderEntry[];
   /** The ready-made providers to start from. */
@@ -185,6 +188,8 @@ export interface AbacusState {
   setIdleCompaction(enabled: boolean): Promise<void>;
   /** Change one of the agent's limits, for every session from the next turn on. */
   setAgentLimit(key: "max_steps" | "tool_output_limit", value: number): Promise<void>;
+  /** Run the bash tool's commands through cmd or PowerShell, for every session from the next turn on. */
+  setWindowsShell(shell: WindowsShell): Promise<void>;
   /**
    * Run one of the terminal's commands (`/memory`, `/goal`, `/usage`, …) and
    * show what it says; `quiet` when the window shows the outcome itself.

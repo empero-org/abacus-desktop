@@ -5,12 +5,20 @@ describe("toolVerb", () => {
   it("speaks a built-in tool's own verb at each status", () => {
     expect(toolVerb("read_file", "functionCall", "inProgress")).toBe("Reading");
     expect(toolVerb("read_file", "functionCall", "completed")).toBe("Read");
-    expect(toolVerb("run_command", "commandExecution", "awaitingApproval")).toBe("Wants to run");
+    expect(toolVerb("bash", "commandExecution", "awaitingApproval")).toBe("Wants to run");
     expect(toolVerb("edit_file", "fileChange", "aborted")).toBe("Stopped: edit");
-    expect(toolVerb("run_command", "commandExecution", "declined")).toBe("Did not run");
+    expect(toolVerb("bash", "commandExecution", "declined")).toBe("Did not run");
+    expect(toolVerb("fetch", "functionCall", "completed")).toBe("Read");
     expect(toolVerb("timer", "functionCall", "completed")).toBe("Set a timer for");
     expect(toolVerb("timer_cancel", "functionCall", "completed")).toBe("Cancelled");
     expect(toolVerb("browser_type", "functionCall", "awaitingApproval")).toBe("Wants to type into");
+  });
+
+  it("still speaks the names older sessions used", () => {
+    expect(toolVerb("run_command", "commandExecution", "completed")).toBe("Ran");
+    expect(toolVerb("read_page", "functionCall", "completed")).toBe("Read");
+    expect(toolVerb("read_files", "functionCall", "inProgress")).toBe("Reading");
+    expect(toolVerb("list_files", "functionCall", "completed")).toBe("Listed");
   });
 
   it("falls back to the item type for tools it does not know", () => {
