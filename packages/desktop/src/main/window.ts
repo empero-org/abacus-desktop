@@ -4,12 +4,20 @@
 // Linux get a hidden title bar with native caption buttons drawn over it, so
 // the app's top bar reaches the window edge on every platform.
 
-import { BrowserWindow, shell } from "electron";
+import { BrowserWindow, dialog, shell } from "electron";
 import { join } from "node:path";
 import { editWithRightClick } from "./editMenu.js";
 
 /** Matches the UI's `--app-chrome-height`, so caption buttons line up with the top bar. */
 export const TITLE_BAR_HEIGHT = 44;
+
+/**
+ * How long a window waits for its page to draw before it shows anyway. A page
+ * that never draws (a failing GPU driver, a renderer an antivirus stopped)
+ * would otherwise leave the window, and the app with it, invisible: every
+ * later launch only hands over to that hidden instance.
+ */
+export const SHOW_ANYWAY_MS = 5_000;
 
 const BACKGROUND = "#0e0b14";
 
@@ -41,7 +49,8 @@ export function createWindow(options: {
     },
   });
 
-  window.once("ready-to-show", () => window.show());
+  showWhenDrawn(window);
+  reportPageFailures(window);
   editWithRightClick(window.webContents);
 
   // Links in a transcript open in the person's browser; the app window never
@@ -60,6 +69,61 @@ export function createWindow(options: {
   if (options.devServerUrl) void window.loadURL(options.devServerUrl);
   else void window.loadFile(options.rendererHtml);
   return window;
+}
+
+type Showable = Pick<BrowserWindow, "once" | "isDestroyed" | "isVisible" | "show">;
+
+/** Show `window` once its page has drawn, so it never flashes white, or after `ms` regardless. */
+export function showWhenDrawn(window: Showable, ms = SHOW_ANYWAY_MS): void {
+  const show = () => {
+    clearTimeout(timer);
+    if (!window.isDestroyed() && !window.isVisible()) window.show();
+  };
+  const timer = setTimeout(show, ms);
+  window.once("ready-to-show", show);
+}
+
+/** What to tell the person when the page's process ended; null when it ended normally. */
+export function pageGone(details: { reason: string; exitCode: number }): string | null {
+  if (details.reason === "clean-exit") return null;
+  return `Its page stopped (${details.reason}, exit code ${details.exitCode}).`;
+}
+
+/** What to tell the person when the page did not load; null for a frame in it, or a load another replaced. */
+export function pageNotLoaded(
+  code: number,
+  description: string,
+  mainFrame: boolean,
+): string | null {
+  // -3 is ERR_ABORTED: a navigation that gave way to another, not a failure.
+  if (!mainFrame || code === -3) return null;
+  return `Its page did not load (${description || "error"} ${code}).`;
+}
+
+/** A page that crashed or did not load says so, in a window that shows, rather than staying blank. */
+function reportPageFailures(window: BrowserWindow): void {
+  let asking = false;
+  const failed = async (what: string | null) => {
+    if (!what || asking || window.isDestroyed()) return;
+    asking = true;
+    if (!window.isVisible()) window.show();
+    const { response } = await dialog.showMessageBox(window, {
+      type: "error",
+      message: "Abacus could not show this window",
+      detail: `${what} Reload to try again.`,
+      buttons: ["Reload", "Close window"],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    asking = false;
+    if (window.isDestroyed()) return;
+    if (response === 0) window.webContents.reload();
+    else window.close();
+  };
+  window.webContents.on("render-process-gone", (_event, details) => void failed(pageGone(details)));
+  window.webContents.on("did-fail-load", (_event, code, description, _url, mainFrame) => {
+    void failed(pageNotLoaded(code, description, mainFrame));
+  });
 }
 
 /** Only web links leave the app; file:, javascript: and custom schemes do not. */

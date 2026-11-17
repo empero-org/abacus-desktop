@@ -414,24 +414,35 @@ if (!app.requestSingleInstanceLock()) {
       openWindow(workspace);
     } else if (window) {
       if (window.isMinimized()) window.restore();
+      // A window still waiting for its page to draw is shown now, not focused unseen.
+      if (!window.isVisible()) window.show();
       window.focus();
     } else {
       openWindow();
     }
   });
 
-  void app.whenReady().then(() => {
-    recent = RecentWorkspaces.in(app.getPath("userData"));
-    groups = SessionGroups.in(app.getPath("userData"));
-    pins = SidebarPins.in(app.getPath("userData"));
-    chatsDir = join(app.getPath("userData"), "chats");
-    serveFiles(electronSession.defaultSession);
-    registerIpc();
-    openWindow(workspaceFromArgv(process.argv, process.cwd(), app.isPackaged));
-    app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) openWindow();
+  void app
+    .whenReady()
+    .then(() => {
+      recent = RecentWorkspaces.in(app.getPath("userData"));
+      groups = SessionGroups.in(app.getPath("userData"));
+      pins = SidebarPins.in(app.getPath("userData"));
+      chatsDir = join(app.getPath("userData"), "chats");
+      serveFiles(electronSession.defaultSession);
+      registerIpc();
+      openWindow(workspaceFromArgv(process.argv, process.cwd(), app.isPackaged));
+      app.on("activate", () => {
+        if (BrowserWindow.getAllWindows().length === 0) openWindow();
+      });
+    })
+    .catch((error: unknown) => {
+      // Said and ended: an app left running without a window would keep the
+      // single-instance lock, and every later launch would hand over to it.
+      const what = error instanceof Error ? (error.stack ?? error.message) : String(error);
+      dialog.showErrorBox("Abacus could not start", what);
+      app.exit(1);
     });
-  });
 
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();
