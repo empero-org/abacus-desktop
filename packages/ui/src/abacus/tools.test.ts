@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shownInBar, standsAlone, toolSubject, toolVerb } from "./tools.js";
+import { shownInBar, standsAlone, toolActivity, toolSubject, toolVerb } from "./tools.js";
 
 describe("toolVerb", () => {
   it("speaks a built-in tool's own verb at each status", () => {
@@ -21,9 +21,13 @@ describe("toolVerb", () => {
     expect(toolVerb("list_files", "functionCall", "completed")).toBe("Listed");
   });
 
-  it("falls back to the item type for tools it does not know", () => {
-    expect(toolVerb("mcp__linear__create_issue", "functionCall", "completed")).toBe("Called");
-    expect(toolVerb("custom_shell", "commandExecution", "inProgress")).toBe("Running");
+  it("handles dynamically loaded handle_* tools gracefully", () => {
+    expect(toolVerb("handle_info", "functionCall", "completed")).toBe("Inspected");
+    expect(toolVerb("handle_slice", "functionCall", "inProgress")).toBe("Reading slice of");
+    expect(toolVerb("handle_grep", "functionCall", "completed")).toBe("Searched");
+    expect(toolVerb("handle_recurse", "functionCall", "inProgress")).toBe("Analyzing");
+    expect(toolActivity("handle_grep")).toBe("Searching saved output");
+    expect(toolActivity("handle_future_tool")).toBe("Inspecting saved output");
   });
 });
 

@@ -10,8 +10,10 @@ interface Listing {
   workspaces: { workspace: string; exists: boolean; sessions: ProjectSession[] }[];
 }
 
-/** The CLI's listing, or null when it fails (a CLI that predates `--json`). */
-export function listSessions(bin: string): Promise<Listing | null> {
+/** In-flight `sessions --all --json` scans, keyed by CLI binary, so overlapping requests share one process. */
+const inFlight = new Map<string, Promise<Listing | null>>();
+
+function runListSessions(bin: string): Promise<Listing | null> {
   return new Promise((resolve) => {
     execFile(
       bin,
@@ -33,6 +35,20 @@ export function listSessions(bin: string): Promise<Listing | null> {
       },
     );
   });
+}
+
+/** The CLI's listing, or null when it fails (a CLI that predates `--json`). */
+export function listSessions(
+  bin: string,
+  run: (bin: string) => Promise<Listing | null> = runListSessions,
+): Promise<Listing | null> {
+  const existing = inFlight.get(bin);
+  if (existing) return existing;
+  const pending = run(bin).finally(() => {
+    if (inFlight.get(bin) === pending) inFlight.delete(bin);
+  });
+  inFlight.set(bin, pending);
+  return pending;
 }
 
 export function mergeProjects(

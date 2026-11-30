@@ -3,6 +3,7 @@
 // session is open or working elsewhere, and has a menu to fork it, pin it, or
 // move it between groups.
 
+import { memo, useState } from "react";
 import {
   EllipsisIcon,
   GitBranchIcon,
@@ -113,7 +114,7 @@ const ROW_INDENT_PX = 36;
 const PINNED_INDENT_PX = 10;
 const FORK_INDENT_PX = 14;
 
-function SessionRow({
+const SessionRow = memo(function SessionRow({
   entry: { session, project },
   depth,
   showProject,
@@ -126,14 +127,22 @@ function SessionRow({
   pinned: boolean;
   chat: boolean;
 }) {
-  const activeId = useAbacus((state) => state.thread?.threadId);
-  const workspace = useAbacus((state) => state.workspace?.workspace ?? null);
-  const view = useAbacus((state) => state.view);
-  const running = useAbacus((state) => Boolean(state.thread?.turnId));
+  const active = useAbacus(
+    (state) =>
+      state.view === "chat" &&
+      state.workspace?.workspace === project.path &&
+      state.thread?.threadId === session.id,
+  );
+  const activeRunning = useAbacus(
+    (state) =>
+      state.view === "chat" &&
+      state.workspace?.workspace === project.path &&
+      state.thread?.threadId === session.id &&
+      Boolean(state.thread?.turnId),
+  );
   const openSession = useAbacus((state) => state.openSession);
   const background = useAbacus((state) => backgroundState(state, session.id));
   const unread = useAbacus((state) => Boolean(state.unread[session.id]));
-  const active = view === "chat" && workspace === project.path && activeId === session.id;
   const title = session.title || (chat ? "New chat" : "New session");
 
   const row = (
@@ -167,7 +176,7 @@ function SessionRow({
         </span>
       ) : null}
       <span className="flex shrink-0 items-center group-hover/session:invisible group-has-[[aria-expanded=true]]/session:invisible">
-        {active && running ? (
+        {activeRunning ? (
           <span className="size-1.5 animate-pulse rounded-full bg-brand" aria-label="Working" />
         ) : background && !active ? (
           <BackgroundMark state={background} />
@@ -191,15 +200,11 @@ function SessionRow({
     <li className="group/session relative">
       {row}
       <div className="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-hover/session:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100">
-        <SessionMenu
-          sessionId={session.id}
-          title={title}
-          forkable={project.path === workspace && !running}
-        />
+        <SessionMenu sessionId={session.id} projectPath={project.path} title={title} />
       </div>
     </li>
   );
-}
+});
 
 /** A thread this window left while it worked: still working, or waiting on the person. */
 function BackgroundMark({ state }: { state: "working" | "waiting" }) {
@@ -245,27 +250,34 @@ function LiveDot({ live }: { live: SessionLive }) {
 
 function SessionMenu({
   sessionId,
+  projectPath,
   title,
-  forkable,
 }: {
   sessionId: string;
+  projectPath: string;
   title: string;
-  /** In the open project, with no turn running: the server can fork it now. */
-  forkable: boolean;
 }) {
-  const groups = useGroups();
-  const pinned = usePins().sessions.includes(sessionId);
-  const canFork = useAbacus((state) => Boolean(state.capabilities.fork));
-  const forkThread = useAbacus((state) => state.forkThread);
-  const current = groupOf(groups, sessionId);
-  const others = groups.filter((group) => group !== current);
-  const intoNewGroup = () => {
-    const id = newGroupId();
-    freshGroups.add(id);
-    changeGroups((all) => moveSession(addGroup(all, id, "New group"), sessionId, id));
-  };
+  const [mounted, setMounted] = useState(false);
+  const [open, setOpen] = useState(false);
+  if (!mounted) {
+    return (
+      <button
+        type="button"
+        onPointerEnter={() => setMounted(true)}
+        onFocus={() => setMounted(true)}
+        onClick={() => {
+          setMounted(true);
+          setOpen(true);
+        }}
+        className="rounded-md p-1 text-foreground-subtlest hover:bg-hover hover:text-foreground"
+        aria-label={`More for ${title}`}
+      >
+        <EllipsisIcon className="size-3.5" />
+      </button>
+    );
+  }
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -275,56 +287,82 @@ function SessionMenu({
           <EllipsisIcon className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="right" align="start" className="min-w-52">
+      {open ? <SessionMenuContent sessionId={sessionId} projectPath={projectPath} /> : null}
+    </DropdownMenu>
+  );
+}
+
+function SessionMenuContent({
+  sessionId,
+  projectPath,
+}: {
+  sessionId: string;
+  projectPath: string;
+}) {
+  const groups = useGroups();
+  const pinned = usePins().sessions.includes(sessionId);
+  const canFork = useAbacus((state) => Boolean(state.capabilities.fork));
+  const forkable = useAbacus(
+    (state) => state.workspace?.workspace === projectPath && !state.thread?.turnId,
+  );
+  const forkThread = useAbacus((state) => state.forkThread);
+  const current = groupOf(groups, sessionId);
+  const others = groups.filter((group) => group !== current);
+  const intoNewGroup = () => {
+    const id = newGroupId();
+    freshGroups.add(id);
+    changeGroups((all) => moveSession(addGroup(all, id, "New group"), sessionId, id));
+  };
+  return (
+    <DropdownMenuContent side="right" align="start" className="min-w-52">
+      <DropdownMenuItem
+        onSelect={() => changePins((pins) => toggleSessionPin(pins, sessionId))}
+        className="gap-2.5"
+      >
+        {pinned ? <PinOffIcon className="size-3.5" /> : <PinIcon className="size-3.5" />}
+        {pinned ? "Unpin" : "Pin to top"}
+      </DropdownMenuItem>
+      {canFork ? (
         <DropdownMenuItem
-          onSelect={() => changePins((pins) => toggleSessionPin(pins, sessionId))}
+          disabled={!forkable}
+          onSelect={() => void forkThread(sessionId)}
           className="gap-2.5"
         >
-          {pinned ? <PinOffIcon className="size-3.5" /> : <PinIcon className="size-3.5" />}
-          {pinned ? "Unpin" : "Pin to top"}
+          <GitBranchIcon className="size-3.5" />
+          Fork
         </DropdownMenuItem>
-        {canFork ? (
-          <DropdownMenuItem
-            disabled={!forkable}
-            onSelect={() => void forkThread(sessionId)}
-            className="gap-2.5"
-          >
-            <GitBranchIcon className="size-3.5" />
-            Fork
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger className="gap-2.5">
-            <LayersIcon className="size-3.5" />
-            {current ? "Move to group" : "Add to group"}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="min-w-44">
-            {others.map((group) => (
-              <DropdownMenuItem
-                key={group.id}
-                onSelect={() => changeGroups((all) => moveSession(all, sessionId, group.id))}
-              >
-                <span className="truncate">{group.name}</span>
-              </DropdownMenuItem>
-            ))}
-            {others.length > 0 ? <DropdownMenuSeparator /> : null}
-            <DropdownMenuItem onSelect={intoNewGroup} className="gap-2.5">
-              <PlusIcon className="size-3.5" />
-              New group
+      ) : null}
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger className="gap-2.5">
+          <LayersIcon className="size-3.5" />
+          {current ? "Move to group" : "Add to group"}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="min-w-44">
+          {others.map((group) => (
+            <DropdownMenuItem
+              key={group.id}
+              onSelect={() => changeGroups((all) => moveSession(all, sessionId, group.id))}
+            >
+              <span className="truncate">{group.name}</span>
             </DropdownMenuItem>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        {current ? (
-          <DropdownMenuItem
-            onSelect={() => changeGroups((all) => moveSession(all, sessionId, null))}
-            className="gap-2.5"
-          >
-            <XIcon className="size-3.5" />
-            Remove from {current.name}
+          ))}
+          {others.length > 0 ? <DropdownMenuSeparator /> : null}
+          <DropdownMenuItem onSelect={intoNewGroup} className="gap-2.5">
+            <PlusIcon className="size-3.5" />
+            New group
           </DropdownMenuItem>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      {current ? (
+        <DropdownMenuItem
+          onSelect={() => changeGroups((all) => moveSession(all, sessionId, null))}
+          className="gap-2.5"
+        >
+          <XIcon className="size-3.5" />
+          Remove from {current.name}
+        </DropdownMenuItem>
+      ) : null}
+    </DropdownMenuContent>
   );
 }
 

@@ -26,6 +26,10 @@ import { BrandMark } from "./BrandMark.js";
 import { ItemView } from "./Items.js";
 
 const NONE: Item[] = [];
+/** Latest transcript entries rendered by default so huge transcripts stay responsive. */
+const INITIAL_WINDOW = 80;
+/** How many earlier entries each "Show earlier messages" click reveals. */
+const WINDOW_STEP = 100;
 
 export function Conversation() {
   const items = useAbacus((state) => state.thread?.items ?? NONE);
@@ -34,11 +38,21 @@ export function Conversation() {
   const turnId = useAbacus((state) => state.thread?.turnId ?? null);
   const lastTurnStatus = useAbacus((state) => state.thread?.lastTurnStatus ?? null);
   const capabilities = useAbacus((state) => state.capabilities);
+  const [windowState, setWindowState] = useState<{ threadId: string | undefined; limit: number }>({
+    threadId,
+    limit: INITIAL_WINDOW,
+  });
+  const limit = windowState.threadId === threadId ? windowState.limit : INITIAL_WINDOW;
   const shown = useMemo(
     () => items.filter((item) => !("status" in item && shownInBar(item.name, capabilities))),
     [items, capabilities],
   );
   const entries = useMemo(() => groupSteps(shown), [shown]);
+  const hiddenCount = Math.max(0, entries.length - limit);
+  const visibleEntries = useMemo(
+    () => (hiddenCount > 0 ? entries.slice(hiddenCount) : entries),
+    [entries, hiddenCount],
+  );
   // The person's messages the conversation can go back to.
   const points = useMemo(() => rewindPoints(items), [items]);
 
@@ -56,7 +70,25 @@ export function Conversation() {
   return (
     <StickyConversation key={threadId} className="min-h-0 flex-1">
       <ConversationContent className="mx-auto w-full max-w-(--content-width) gap-5 px-6 pt-6 pb-10">
-        {entries.map((entry, index) =>
+        {hiddenCount > 0 ? (
+          <div className="flex items-center justify-center gap-2 py-1 text-ui-sm text-foreground-subtle">
+            <button
+              type="button"
+              onClick={() => setWindowState({ threadId, limit: limit + WINDOW_STEP })}
+              className="rounded-lg border border-border bg-card px-3 py-1.5 text-foreground hover:bg-hover"
+            >
+              Show earlier messages ({hiddenCount.toLocaleString()} remaining)
+            </button>
+            <button
+              type="button"
+              onClick={() => setWindowState({ threadId, limit: Number.POSITIVE_INFINITY })}
+              className="rounded-lg px-2.5 py-1.5 text-foreground-subtlest hover:bg-hover hover:text-foreground"
+            >
+              Show all
+            </button>
+          </div>
+        ) : null}
+        {visibleEntries.map((entry, index) =>
           entry.kind === "item" ? (
             <ItemView
               key={entry.item.id}
@@ -69,7 +101,7 @@ export function Conversation() {
               key={entry.id}
               items={entry.items}
               liveId={liveId}
-              live={Boolean(turnId) && index === entries.length - 1}
+              live={Boolean(turnId) && index === visibleEntries.length - 1}
             />
           ),
         )}

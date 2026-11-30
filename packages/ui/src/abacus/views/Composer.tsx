@@ -18,14 +18,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
-import {
-  ArrowUpIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  Settings2Icon,
-  ShieldAlertIcon,
-  SquareIcon,
-} from "lucide-react";
+import { ArrowUpIcon, CheckIcon, ChevronDownIcon, ShieldAlertIcon, SquareIcon } from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
 import {
   DropdownMenu,
@@ -39,6 +32,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.js";
 import { useAbacus } from "../context.js";
 import { enterAction, insertLine } from "../composerKeys.js";
+import { splitRef } from "../models.js";
 import type { Attachment } from "../attachments.js";
 import type { AgentMode, ReasoningEffort } from "../protocol.js";
 import { AttachButton, AttachmentStrip } from "./Attachments.js";
@@ -193,7 +187,7 @@ export function Composer() {
             <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
               <AttachButton onFiles={take} />
               <ModeMenu />
-              <ProfileMenu />
+              <ModelPill />
               <EffortMenu />
             </div>
             {running && !ready ? (
@@ -296,59 +290,40 @@ function ModeMenu() {
   );
 }
 
-function ProfileMenu() {
-  const profile = useAbacus((state) => state.thread?.profile ?? "");
+function ModelPill() {
   const model = useAbacus((state) => state.thread?.model ?? "");
-  const profiles = useAbacus((state) => state.profiles);
+  const platform = useAbacus((state) => state.appInfo?.platform);
   const running = useAbacus((state) => Boolean(state.thread?.turnId));
-  // An abacus before 0.7.7 switches profiles only between turns.
+  // An abacus before 0.7.7 switches models only between turns.
   const midTurn = useAbacus((state) => Boolean(state.capabilities.settingsMidTurn));
-  const selectProfile = useAbacus((state) => state.selectProfile);
-  const setView = useAbacus((state) => state.setView);
+  const openModelSwitcher = useAbacus((state) => state.openModelSwitcher);
+  const shortcut = platform === "darwin" ? "⌘K" : "Ctrl+K";
+  const { provider, model: modelName } = splitRef(model);
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild disabled={running && !midTurn}>
-        <Pill
-          title={
-            !running
-              ? model
-              : midTurn
-                ? `${model} · a switch applies from the next turn`
-                : "Change the profile between turns"
-          }
-        >
-          <span className="max-w-48 min-w-0 truncate">{profile || model || "Profile"}</span>
-        </Pill>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="max-h-96 w-80 overflow-y-auto">
-        <DropdownMenuLabel className="abacus-label">Profile</DropdownMenuLabel>
-        {profiles.map((entry) => (
-          <DropdownMenuItem
-            key={entry.name}
-            onSelect={() => void selectProfile(entry.name)}
-            className="items-start gap-2.5"
-          >
-            <CheckIcon
-              className={cn("mt-0.5 size-3.5 shrink-0", entry.name !== profile && "invisible")}
-            />
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate">{entry.name}</span>
-              {entry.model !== entry.name ? (
-                <span className="truncate font-mono text-ui-sm text-foreground-subtlest">
-                  {entry.model}
-                </span>
-              ) : null}
-            </span>
-          </DropdownMenuItem>
-        ))}
-        {profiles.length > 0 ? <DropdownMenuSeparator /> : null}
-        <DropdownMenuItem onSelect={() => setView("settings")} className="gap-2.5">
-          <Settings2Icon className="size-3.5" />
-          Profiles and providers…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Pill
+      onClick={() => openModelSwitcher(null)}
+      disabled={running && !midTurn}
+      title={
+        !running
+          ? `${model || "Switch model"} (${shortcut})`
+          : midTurn
+            ? `${model} · a switch applies from the next turn (${shortcut})`
+            : "Change the model between turns"
+      }
+      aria-label="Switch model"
+    >
+      <span className="max-w-52 min-w-0 truncate">
+        {provider ? (
+          <>
+            <span className="text-foreground-subtlest">{provider}/</span>
+            <span>{modelName}</span>
+          </>
+        ) : (
+          modelName || "Model"
+        )}
+      </span>
+    </Pill>
   );
 }
 

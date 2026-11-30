@@ -43,6 +43,11 @@ const BUILT_IN: Record<string, Verbs> = {
   ask_user: ["Asking", "Asked", "ask"],
   timer: ["Setting a timer for", "Set a timer for", "set a timer for"],
   timer_cancel: ["Cancelling", "Cancelled", "cancel"],
+  // Deferred handle tools loaded dynamically once an oversized payload is bound.
+  handle_info: ["Inspecting", "Inspected", "inspect"],
+  handle_slice: ["Reading slice of", "Read slice of", "read slice of"],
+  handle_grep: ["Searching", "Searched", "search"],
+  handle_recurse: ["Analyzing", "Analyzed", "analyze"],
   // The desktop's own browser tools.
   browser_navigate: ["Opening", "Opened", "open"],
   browser_read_page: ["Reading the page", "Read the page", "read the page"],
@@ -131,6 +136,10 @@ const ACTIVITY: Record<string, string> = {
   mode_set: "Switching mode",
   tool_search: "Looking up tools",
   timer: "Setting a timer",
+  handle_info: "Inspecting saved output",
+  handle_slice: "Reading saved output",
+  handle_grep: "Searching saved output",
+  handle_recurse: "Analyzing saved output",
 };
 
 /** What a worker is doing, in words: the tool it is in, or thinking between tools. */
@@ -139,5 +148,6 @@ export function toolActivity(tool: string | null): string {
   if (ACTIVITY[tool]) return ACTIVITY[tool];
   if (tool.startsWith("git_")) return "Checking git";
   if (tool.startsWith("browser_")) return "Using the browser";
+  if (tool.startsWith("handle_")) return "Inspecting saved output";
   return `Using ${tool}`;
 }

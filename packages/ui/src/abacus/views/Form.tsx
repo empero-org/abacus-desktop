@@ -32,13 +32,19 @@ export function Field({
   );
 }
 
-export function Advanced({ children }: { children: ReactNode }) {
+export function Advanced({
+  label = "Advanced",
+  children,
+}: {
+  label?: string;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="flex items-center gap-1 text-ui-sm text-foreground-subtle hover:text-foreground">
         <ChevronRightIcon className={cn("size-3.5 transition-transform", open && "rotate-90")} />
-        Advanced
+        {label}
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="grid grid-cols-2 gap-3 pt-3">{children}</div>

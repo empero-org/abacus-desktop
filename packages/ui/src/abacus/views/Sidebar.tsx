@@ -27,7 +27,7 @@ import { ReportBug } from "./ReportBug.js";
 import { SessionTree } from "./SessionTree.js";
 
 /** How often the sidebar asks again which sessions are open or working elsewhere. */
-const LIVE_REFRESH_MS = 30_000;
+const LIVE_REFRESH_MS = 60_000;
 
 export function Sidebar({ platform }: { platform: string | undefined }) {
   const all = useSidebarProjects();
@@ -254,19 +254,52 @@ function PinnedSection({ entries }: { entries: PlacedSession[] }) {
 /**
  * Keep the open and working badges current. Other sessions start and finish
  * turns in their own terminals and windows, and nothing tells this one, so it
- * asks again now and then — only while the window is being looked at.
+ * asks again now and then — only while the window is visible, waiting for each
+ * refresh to finish before scheduling the next so scans never overlap.
  */
 function useLiveRefresh() {
   const refreshProjects = useAbacus((state) => state.refreshProjects);
   const refreshThreads = useAbacus((state) => state.refreshThreads);
   const ready = useAbacus((state) => state.phase === "ready");
   useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      void refreshProjects();
-      if (ready) void refreshThreads();
-    }, LIVE_REFRESH_MS);
-    return () => clearInterval(timer);
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastRefreshAt = Date.now();
+    const visible = () => !document.hidden && document.visibilityState === "visible";
+
+    const schedule = () => {
+      if (cancelled) return;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void tick();
+      }, LIVE_REFRESH_MS);
+    };
+
+    const tick = async () => {
+      if (cancelled) return;
+      if (visible()) {
+        lastRefreshAt = Date.now();
+        await Promise.all([refreshProjects(), ready ? refreshThreads() : Promise.resolve()]);
+      }
+      schedule();
+    };
+
+    const onVisibility = () => {
+      if (!visible()) return;
+      if (Date.now() - lastRefreshAt < LIVE_REFRESH_MS) return;
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      void tick();
+    };
+
+    schedule();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelled = true;
+      if (timer !== null) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [refreshProjects, refreshThreads, ready]);
 }
 

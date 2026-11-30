@@ -14,6 +14,7 @@ import { Composer } from "./Composer.js";
 import { Conversation } from "./Conversation.js";
 import { Crashed } from "./Crashed.js";
 import { Home } from "./Home.js";
+import { ModelSwitcherModal } from "./ModelSwitcher.js";
 import { Settings } from "./Settings.js";
 import { Setup } from "./Setup.js";
 import { Sidebar } from "./Sidebar.js";
@@ -32,6 +33,9 @@ export function Workspace() {
   const hasThread = useAbacus((state) => state.thread !== null);
   const effort = useAbacus((state) => state.thread?.reasoningEffort ?? null);
   const setReasoningEffort = useAbacus((state) => state.setReasoningEffort);
+  const openModelSwitcher = useAbacus((state) => state.openModelSwitcher);
+  const modelSwitcherOpen = useAbacus((state) => state.modelSwitcherOpen);
+  const closeModelSwitcher = useAbacus((state) => state.closeModelSwitcher);
   const changedFiles = useAbacus((state) => state.thread?.changedFiles.length ?? 0);
   const turnChanges = useAbacus((state) => state.turnChanges);
   const showChanges = useAbacus((state) => state.showChanges);
@@ -86,15 +90,38 @@ export function Workspace() {
   useEffect(() => {
     if (phase !== "ready" || !hasThread) return;
     const onKey = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-      if (event.key.toLowerCase() !== "t") return;
       if (event.target instanceof Element && event.target.closest(".xterm")) return;
-      event.preventDefault();
-      void setReasoningEffort(nextEffort(effort));
+      if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+        if (event.key.toLowerCase() === "t") {
+          event.preventDefault();
+          void setReasoningEffort(nextEffort(effort));
+          return;
+        }
+      }
+      // Cmd/Ctrl+K or Cmd/Ctrl+M toggles the unified Model Switcher.
+      const mod =
+        platform === "darwin" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+      if (mod && !event.altKey && !event.shiftKey) {
+        const key = event.key.toLowerCase();
+        if (key === "k" || key === "m") {
+          event.preventDefault();
+          if (modelSwitcherOpen) closeModelSwitcher();
+          else openModelSwitcher(null);
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, hasThread, effort, setReasoningEffort]);
+  }, [
+    phase,
+    hasThread,
+    effort,
+    setReasoningEffort,
+    platform,
+    modelSwitcherOpen,
+    openModelSwitcher,
+    closeModelSwitcher,
+  ]);
 
   // Leaving the project leaves its terminals; the next one starts new shells.
   useEffect(() => {
@@ -204,6 +231,7 @@ export function Workspace() {
           ) : null}
         </div>
       </div>
+      <ModelSwitcherModal />
     </div>
   );
 }

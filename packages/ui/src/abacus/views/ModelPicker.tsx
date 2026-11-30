@@ -7,7 +7,7 @@ import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
 import { Input } from "@/components/ui/input.js";
 import { useAbacus } from "../context.js";
-import { filterModels, modelFacts, plural } from "../profiles.js";
+import { filterModels, modelFacts, plural } from "../models.js";
 
 export function ModelPicker({
   provider,

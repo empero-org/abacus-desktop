@@ -2,7 +2,7 @@
 // (forks nested under the session they came from, see SessionTree), a menu per
 // project to pin it and more, and the projects that live on other devices.
 
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import {
   AppWindowIcon,
   ChevronRightIcon,
@@ -32,7 +32,7 @@ import { SessionTree } from "./SessionTree.js";
 const LATEST_SHOWN = 3;
 const LATEST_SHOWN_OPEN = 5;
 
-export function ProjectGroup({
+export const ProjectGroup = memo(function ProjectGroup({
   project,
   sessions: placed,
   forceOpen = false,
@@ -46,12 +46,11 @@ export function ProjectGroup({
   showAll?: boolean;
   pinned?: boolean;
 }) {
-  const workspace = useAbacus((state) => state.workspace?.workspace ?? null);
+  const current = useAbacus((state) => state.workspace?.workspace === project.path);
   const newThreadIn = useAbacus((state) => state.newThreadIn);
-  const current = project.path === workspace;
-  // Every project shows its latest sessions without being opened; folding
-  // one hides them.
-  const [open, setOpen] = useState(true);
+  // Only the active (or pinned) project starts expanded so large workspace
+  // lists do not mount hundreds of session trees up front.
+  const [open, setOpen] = useState(current || pinned);
   const [all, setAll] = useState(false);
   const expanded = forceOpen || open;
 
@@ -60,7 +59,7 @@ export function ProjectGroup({
     if (current) setOpen(true);
   }, [current]);
 
-  const roots = placed ?? flat(project);
+  const roots = expanded ? (placed ?? flat(project)) : [];
   const shown = current ? LATEST_SHOWN_OPEN : LATEST_SHOWN;
   const sessions = showAll || all ? roots : roots.slice(0, shown);
   const hidden = roots.length - sessions.length;
@@ -136,12 +135,30 @@ export function ProjectGroup({
       ) : null}
     </section>
   );
-}
+});
 
 function ProjectMenu({ project, pinned }: { project: Project; pinned: boolean }) {
-  const forgetWorkspace = useAbacus((state) => state.forgetWorkspace);
+  const [mounted, setMounted] = useState(false);
+  const [open, setOpen] = useState(false);
+  if (!mounted) {
+    return (
+      <button
+        type="button"
+        onPointerEnter={() => setMounted(true)}
+        onFocus={() => setMounted(true)}
+        onClick={() => {
+          setMounted(true);
+          setOpen(true);
+        }}
+        className="rounded-md p-1 text-foreground-subtlest hover:bg-hover hover:text-foreground"
+        aria-label={`More for ${project.name}`}
+      >
+        <EllipsisIcon className="size-3.5" />
+      </button>
+    );
+  }
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -151,36 +168,43 @@ function ProjectMenu({ project, pinned }: { project: Project; pinned: boolean })
           <EllipsisIcon className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="right" align="start" className="min-w-52">
-        <DropdownMenuItem
-          onSelect={() => changePins((pins) => toggleProjectPin(pins, project.path))}
-          className="gap-2.5"
-        >
-          {pinned ? <PinOffIcon className="size-3.5" /> : <PinIcon className="size-3.5" />}
-          {pinned ? "Unpin" : "Pin to top"}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => void window.abacus?.newWindow(project.path)}
-          className="gap-2.5"
-        >
-          <AppWindowIcon className="size-3.5" />
-          Open in new window
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => void window.abacus?.revealPath(project.path)}
-          className="gap-2.5"
-        >
-          <FolderOpenIcon className="size-3.5" />
-          Show in file manager
-        </DropdownMenuItem>
-        {project.sessions.length === 0 ? (
-          <DropdownMenuItem onSelect={() => void forgetWorkspace(project.path)} className="gap-2.5">
-            <XIcon className="size-3.5" />
-            Remove from sidebar
-          </DropdownMenuItem>
-        ) : null}
-      </DropdownMenuContent>
+      {open ? <ProjectMenuContent project={project} pinned={pinned} /> : null}
     </DropdownMenu>
+  );
+}
+
+function ProjectMenuContent({ project, pinned }: { project: Project; pinned: boolean }) {
+  const forgetWorkspace = useAbacus((state) => state.forgetWorkspace);
+  return (
+    <DropdownMenuContent side="right" align="start" className="min-w-52">
+      <DropdownMenuItem
+        onSelect={() => changePins((pins) => toggleProjectPin(pins, project.path))}
+        className="gap-2.5"
+      >
+        {pinned ? <PinOffIcon className="size-3.5" /> : <PinIcon className="size-3.5" />}
+        {pinned ? "Unpin" : "Pin to top"}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onSelect={() => void window.abacus?.newWindow(project.path)}
+        className="gap-2.5"
+      >
+        <AppWindowIcon className="size-3.5" />
+        Open in new window
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onSelect={() => void window.abacus?.revealPath(project.path)}
+        className="gap-2.5"
+      >
+        <FolderOpenIcon className="size-3.5" />
+        Show in file manager
+      </DropdownMenuItem>
+      {project.sessions.length === 0 ? (
+        <DropdownMenuItem onSelect={() => void forgetWorkspace(project.path)} className="gap-2.5">
+          <XIcon className="size-3.5" />
+          Remove from sidebar
+        </DropdownMenuItem>
+      ) : null}
+    </DropdownMenuContent>
   );
 }
 

@@ -1,10 +1,18 @@
-// The lists the window reads from the app server: profiles and providers,
-// commands and background tasks. Each falls back to empty: an abacus without
-// the method still leaves a working window.
+// The lists the window reads from the app server: config/providers, unified
+// model catalog, presets, commands and background tasks. Each falls back
+// gracefully if an older CLI lacks a method.
 
 import type { AbacusBridge } from "./bridge.js";
 import { mergeCommands, type CommandEntry } from "./completion.js";
-import type { BackgroundTask, PresetEntry, ProfileEntry, ProviderEntry } from "./protocol.js";
+import { DEFAULT_TOOL_FORMATS } from "./models.js";
+import type {
+  BackgroundTask,
+  ConfigReadResult,
+  ModelOverrides,
+  ModelsListResult,
+  PresetEntry,
+  ProviderEntry,
+} from "./protocol.js";
 import type { AbacusState } from "./state.js";
 
 type Get = () => AbacusState;
@@ -12,16 +20,74 @@ type Set = (partial: Partial<AbacusState>) => void;
 
 export function serverLists(bridge: AbacusBridge, get: Get, set: Set) {
   return {
-    async refreshProfiles() {
-      if (!get().capabilities.profiles) return set({ profiles: [], providers: [] });
+    async refreshConfig() {
+      const [configResult, providersResult] = await Promise.allSettled([
+        bridge.request<ConfigReadResult>("config/read"),
+        get().capabilities.providers
+          ? bridge.request<{ providers: ProviderEntry[] }>("providers/list")
+          : Promise.resolve({ providers: [] as ProviderEntry[] }),
+      ]);
+
+      const patch: Partial<AbacusState> = {};
+      if (providersResult.status === "fulfilled") {
+        patch.providers = providersResult.value.providers;
+      }
+      if (configResult.status === "fulfilled") {
+        const cfg = configResult.value;
+        if (cfg.favorites) patch.favorites = cfg.favorites;
+        else if (cfg.settings?.favorites) patch.favorites = cfg.settings.favorites;
+        if (cfg.recentModels) patch.recentModels = cfg.recentModels;
+        else if (cfg.settings?.recent_models) patch.recentModels = cfg.settings.recent_models;
+        if (cfg.roles) patch.roles = cfg.roles;
+        else if (cfg.settings?.roles) patch.roles = cfg.settings.roles;
+        if (cfg.settings?.models) patch.modelOverrides = cfg.settings.models;
+        const closed = cfg.choices?.closed?.["profiles.*.tool_format"];
+        if (Array.isArray(closed)) {
+          const formats = closed.filter((v): v is string => typeof v === "string" && v.length > 0);
+          if (formats.length > 0) patch.toolFormatChoices = formats;
+        }
+      }
+      if (Object.keys(patch).length > 0) set(patch);
+    },
+
+    async refreshModels(options?: { provider?: string | null; refresh?: boolean }) {
+      const provider = options?.provider ?? null;
+      const refresh = Boolean(options?.refresh);
+      set({ modelsLoading: true });
       try {
-        const [{ profiles }, { providers }] = await Promise.all([
-          bridge.request<{ profiles: ProfileEntry[] }>("profiles/list"),
-          bridge.request<{ providers: ProviderEntry[] }>("providers/list"),
-        ]);
-        set({ profiles, providers });
+        const result = await bridge.request<ModelsListResult>("models/list", {
+          provider,
+          refresh,
+        });
+        const mergedOverrides: Record<string, ModelOverrides> = { ...get().modelOverrides };
+        for (const entry of result.models) {
+          if (entry.overrides) mergedOverrides[entry.id] = entry.overrides;
+        }
+        // If scoped to a single provider, merge into existing catalog; otherwise replace.
+        const nextModels = provider
+          ? [...get().models.filter((entry) => entry.provider !== provider), ...result.models]
+          : result.models;
+
+        // Update provider model counts from the fresh unified catalog.
+        const counts = new Map<string, number>();
+        for (const entry of nextModels) {
+          counts.set(entry.provider, (counts.get(entry.provider) ?? 0) + 1);
+        }
+        const providers = get().providers.map((p) =>
+          counts.has(p.id) ? { ...p, modelCount: counts.get(p.id)! } : p,
+        );
+
+        set({
+          models: nextModels,
+          modelsLoading: false,
+          favorites: result.favorites ?? get().favorites,
+          recentModels: result.recent ?? get().recentModels,
+          roles: result.roles ?? get().roles,
+          modelOverrides: mergedOverrides,
+          providers,
+        });
       } catch {
-        set({ profiles: [], providers: [] });
+        set({ modelsLoading: false });
       }
     },
 
@@ -56,3 +122,5 @@ export function serverLists(bridge: AbacusBridge, get: Get, set: Set) {
     },
   };
 }
+
+export { DEFAULT_TOOL_FORMATS };

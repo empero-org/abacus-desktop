@@ -21,7 +21,7 @@ export const WINDOW_COMMANDS: CommandEntry[] = [
     kind: "builtin",
     takesArgument: true,
   },
-  { name: "profile", description: "Switch the profile", kind: "builtin", takesArgument: true },
+  { name: "model", description: "Switch the model", kind: "builtin", takesArgument: true },
   { name: "effort", description: "Set the reasoning effort", kind: "builtin", takesArgument: true },
   { name: "compact", description: "Compact the conversation's context", kind: "builtin" },
   {

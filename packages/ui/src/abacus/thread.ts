@@ -23,8 +23,6 @@ import type {
 export interface ThreadView {
   threadId: string;
   name: string;
-  /** The profile the session runs. */
-  profile: string;
   /** `provider/model`. */
   model: string;
   mode: AgentMode;
@@ -56,8 +54,7 @@ export function threadFromSnapshot(snapshot: ThreadSnapshot): ThreadView {
   return {
     threadId: snapshot.threadId,
     name: snapshot.name,
-    profile: snapshot.profile,
-    model: snapshot.model,
+    model: snapshot.model || snapshot.profile || "",
     mode: snapshot.mode,
     reasoningEffort: snapshot.reasoningEffort,
     contextWindow: snapshot.contextWindow,
@@ -153,13 +150,13 @@ export function applyNotification(thread: ThreadView, method: string, params: un
       return { ...thread, taskList: (params as Notifications["thread/taskList/updated"]).tasks };
     case "thread/timers/updated":
       return { ...thread, timers: (params as Notifications["thread/timers/updated"]).timers };
+    case "thread/model/updated":
     case "thread/profile/updated": {
-      // Another profile, or the same one changed: the session runs what it says now.
-      const update = params as Notifications["thread/profile/updated"];
+      // Active model, effort, overrides or roles changed: the session runs what it says now.
+      const update = params as Notifications["thread/model/updated"];
       return {
         ...thread,
-        profile: update.profile,
-        model: update.model,
+        model: update.model || update.profile || thread.model,
         mode: update.mode,
         reasoningEffort: update.reasoningEffort,
         contextWindow: update.contextWindow ?? thread.contextWindow,

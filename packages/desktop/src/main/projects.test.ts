@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { mergeProjects } from "./projects.js";
+import { describe, expect, it, vi } from "vitest";
+import { listSessions, mergeProjects } from "./projects.js";
 
 const session = (id: string, updatedAt: string) => ({
   id,
@@ -69,5 +69,33 @@ describe("mergeProjects", () => {
         activeAt: "2026-10-06T08:00:00Z",
       },
     ]);
+  });
+});
+
+describe("listSessions", () => {
+  it("coalesces overlapping calls for the same binary and runs fresh after settlement", async () => {
+    let finish!: (value: { workspaces: [] } | null) => void;
+    const run = vi.fn(
+      () =>
+        new Promise<{ workspaces: [] } | null>((resolve) => {
+          finish = resolve;
+        }),
+    );
+
+    const first = listSessions("/usr/local/bin/abacus", run);
+    const second = listSessions("/usr/local/bin/abacus", run);
+    expect(first).toBe(second);
+    expect(run).toHaveBeenCalledTimes(1);
+
+    finish({ workspaces: [] });
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { workspaces: [] },
+      { workspaces: [] },
+    ]);
+
+    const third = listSessions("/usr/local/bin/abacus", run);
+    expect(run).toHaveBeenCalledTimes(2);
+    finish(null);
+    await expect(third).resolves.toBeNull();
   });
 });

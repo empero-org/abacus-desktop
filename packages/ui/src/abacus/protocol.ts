@@ -102,7 +102,8 @@ export interface ThreadSnapshot {
   name: string;
   /** `provider/model`. */
   model: string;
-  profile: string;
+  /** Legacy alias for `model` on older CLI builds. */
+  profile?: string;
   mode: AgentMode;
   reasoningEffort: ReasoningEffort | null;
   workspace: string;
@@ -230,9 +231,14 @@ export interface CompactionMarks {
   summary: number;
 }
 
+/** What the session runs, as `config/value/write` and the model methods answer. */
 export interface ConfigValueResult {
-  profile: string;
   model: string;
+  /** Legacy alias for `model`. */
+  profile?: string;
+  favorites?: string[];
+  recentModels?: string[];
+  roles?: Record<string, string>;
   mode: AgentMode;
   reasoningEffort: ReasoningEffort | null;
   contextWindow?: number | null;
@@ -244,8 +250,28 @@ export interface ConfigValueResult {
   windowsShell?: WindowsShell;
 }
 
+/** What `config/read` returns for model-first settings and choices. */
+export interface ConfigReadResult {
+  settings?: {
+    models?: Record<string, ModelOverrides>;
+    roles?: Record<string, string>;
+    favorites?: string[];
+    recent_models?: string[];
+  };
+  choices?: {
+    closed?: Record<string, (string | null)[]>;
+    open?: Record<string, string[]>;
+  };
+  model?: string;
+  favorites?: string[];
+  recentModels?: string[];
+  roles?: Record<string, string>;
+  reasoningEffort?: ReasoningEffort | null;
+  contextWindow?: number | null;
+}
+
 export type WritableConfigKey =
-  | "profile"
+  | "model"
   | "reasoning_effort"
   | "mode"
   | "idle_compaction"
@@ -267,16 +293,55 @@ export interface CommandResult {
 
 export type Protocol = "chat-completions" | "responses" | "anthropic";
 
-/** A profile: a `provider/model` and the settings it runs with. */
-export interface ProfileEntry {
-  name: string;
+/** Optional per-model overrides stored under `[models."provider/model"]` in config.toml. */
+export interface ModelOverrides {
+  context_window?: number | null;
+  max_output_tokens?: number | null;
+  reasoning_effort?: ReasoningEffort | null;
+  tool_format?: string | null;
+  upstreams?: string[];
+  allow_fallbacks?: boolean;
+}
+
+/** What `model/overrides/save` accepts; null clears an override back to auto/default. */
+export interface ModelOverridesDraft {
   model: string;
+  contextWindow?: number | string | null;
+  maxOutputTokens?: number | string | null;
+  reasoningEffort?: ReasoningEffort | "auto" | null;
+  toolFormat?: string | null;
+  upstreams?: string[] | string;
+  allowFallbacks?: boolean;
+}
+
+/** A model in the unified `models/list` catalog across all configured providers. */
+export interface UnifiedModelEntry {
+  /** `provider/model`. */
+  id: string;
   provider: string;
-  active: boolean;
-  contextWindow: number | null;
+  providerName: string;
+  model: string;
+  name: string | null;
+  description?: string | null;
+  contextLength: number | null;
   maxOutputTokens: number | null;
-  reasoningEffort: ReasoningEffort | null;
-  toolFormat: string | null;
+  inputCost: number | null;
+  outputCost: number | null;
+  reasoning: boolean;
+  vision: boolean;
+  active: boolean;
+  favorite: boolean;
+  recent: boolean;
+  overrides?: ModelOverrides | null;
+}
+
+/** What `models/list` returns. */
+export interface ModelsListResult {
+  models: UnifiedModelEntry[];
+  active: string;
+  favorites: string[];
+  recent: string[];
+  effort: ReasoningEffort | null;
   roles: Record<string, string>;
 }
 
@@ -303,8 +368,8 @@ export interface ProviderEntry {
   modelsUrl: string | null;
   models: string[];
   local: boolean;
+  active?: boolean;
   modelCount: number | null;
-  profiles: string[];
 }
 
 /** A ready-made provider to start from. */
@@ -319,7 +384,7 @@ export interface PresetEntry {
   hint: string;
 }
 
-/** A model a provider serves. `id` is `provider/model`. */
+/** A model a provider serves (from `provider/models`). `id` is `provider/model`. */
 export interface ModelCardEntry {
   id: string;
   model: string;
@@ -353,19 +418,6 @@ export interface ProviderDraft {
   models?: string;
 }
 
-/** What `profile/save` takes. Limits and effort take null for "detect / default". */
-export interface ProfileDraft {
-  name?: string;
-  previousName?: string;
-  model?: string;
-  contextWindow?: number | string | null;
-  maxOutputTokens?: number | string | null;
-  reasoningEffort?: ReasoningEffort | null;
-  /** Role → `provider/model`; an empty string hands the role back to its fallback. */
-  roles?: Record<string, string>;
-  select?: boolean;
-}
-
 /** A background worker (a subagent the agent started), as `tasks/list` reports it. */
 export interface BackgroundTask {
   id: number;
@@ -397,6 +449,7 @@ export interface Notifications {
   "thread/taskList/updated": { threadId: string; tasks: TaskEntry[] };
   /** The agent set a timer, one came due, or one was cancelled (capability `timers`). */
   "thread/timers/updated": { threadId: string; timers: PendingTimer[] };
+  "thread/model/updated": ConfigValueResult;
   "thread/profile/updated": ConfigValueResult;
   "thread/tokenUsage/updated": {
     threadId: string;

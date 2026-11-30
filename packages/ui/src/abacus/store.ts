@@ -20,9 +20,9 @@ import {
 import { isAttachableImage, readAttachment } from "./attachments.js";
 import { mergeCommands } from "./completion.js";
 import { addPending, applyNotification, resolvePending, threadFromSnapshot } from "./thread.js";
-import { serverLists } from "./lists.js";
+import { DEFAULT_TOOL_FORMATS, serverLists } from "./lists.js";
 import { messageActions } from "./messageActions.js";
-import { profileActions } from "./profileActions.js";
+import { applyConfigState, limitsOf, modelActions, syncModelCatalogState } from "./modelActions.js";
 import { agentActions } from "./agentActions.js";
 import { updateActions, watchUpdates } from "./updateActions.js";
 import { editActions } from "./editActions.js";
@@ -50,11 +50,8 @@ export function createAbacusStore(bridge: AbacusBridge) {
   return create<AbacusState>((set, get) => {
     // Requests go through `live`, which wakes a thread whose server went to sleep.
     const { live, wake } = sleeping(bridge, get, set);
-    const { refreshProfiles, refreshPresets, refreshCommands, refreshTasks } = serverLists(
-      live,
-      get,
-      set,
-    );
+    const { refreshConfig, refreshModels, refreshPresets, refreshCommands, refreshTasks } =
+      serverLists(live, get, set);
     const guard = async (work: () => Promise<void>) => {
       try {
         await work();
@@ -72,37 +69,13 @@ export function createAbacusStore(bridge: AbacusBridge) {
       }
     };
 
-    // An abacus too old to report its limits leaves them unknown, and so not offered.
-    const limitsOf = (result: { maxSteps?: number; toolOutputLimit?: number }) =>
-      result.maxSteps !== undefined && result.toolOutputLimit !== undefined
-        ? { maxSteps: result.maxSteps, toolOutputLimit: result.toolOutputLimit }
-        : null;
+    const applyConfig = (result: ConfigValueResult) => applyConfigState(get, set, result);
 
-    const applyConfig = (result: ConfigValueResult) => {
-      if (result.needsSetup !== undefined) set({ needsSetup: result.needsSetup });
-      if (result.idleCompaction !== undefined) set({ idleCompaction: result.idleCompaction });
-      const limits = limitsOf(result);
-      if (limits) set({ agentLimits: limits });
-      if (result.windowsShell !== undefined && get().capabilities.windowsShell)
-        set({ windowsShell: result.windowsShell });
-      const thread = get().thread;
-      if (!thread) return;
-      set({
-        thread: {
-          ...thread,
-          profile: result.profile,
-          model: result.model,
-          mode: result.mode,
-          reasoningEffort: result.reasoningEffort,
-          contextWindow: result.contextWindow ?? thread.contextWindow,
-          compaction: result.compaction ?? thread.compaction,
-        },
-      });
-    };
-
-    const helpers = { guard, attempt, applyConfig, refreshProfiles, errorMessage };
+    const helpers = { guard, attempt, applyConfig, refreshConfig, refreshModels, errorMessage };
     const messages = messageActions(live, get, set, guard);
     const sessions = sessionActions(live, get, set, { guard, refreshTasks });
+    // Overlapping refreshes share one in-flight IPC call.
+    let refreshingProjects: Promise<void> | null = null;
 
     const onMessage = (message: ServerMessage) => {
       // A thread the window left, still working.
@@ -150,13 +123,20 @@ export function createAbacusStore(bridge: AbacusBridge) {
         set({ tasks: (message.params as { tasks: BackgroundTask[] }).tasks });
         return;
       }
-      if (message.method === "thread/profile/updated") {
-        // Which profile is active, or what it runs, changed: here or in a
-        // method this window called.
+      if (
+        message.method === "thread/model/updated" ||
+        message.method === "thread/profile/updated"
+      ) {
         const update = message.params as ConfigValueResult;
-        if (update.needsSetup !== undefined) set({ needsSetup: update.needsSetup });
-        if (update.idleCompaction !== undefined) set({ idleCompaction: update.idleCompaction });
-        void refreshProfiles();
+        applyConfig(update);
+        syncModelCatalogState(
+          get,
+          set,
+          update.model || update.profile || "",
+          update.favorites,
+          update.recentModels,
+        );
+        return;
       }
       const thread = get().thread;
       if (thread) set({ thread: applyNotification(thread, message.method, message.params) });
@@ -189,13 +169,23 @@ export function createAbacusStore(bridge: AbacusBridge) {
       thread: null,
       section: savedSection(),
       view: "chat",
+      settingsTab: "model",
+      settingsAddProvider: false,
       settingsFocus: null,
+      modelSwitcherOpen: false,
+      modelSwitcherProvider: null,
       updates: null,
       needsSetup: false,
       idleCompaction: true,
       agentLimits: null,
       windowsShell: null,
-      profiles: [],
+      models: [],
+      modelsLoading: false,
+      favorites: [],
+      recentModels: [],
+      roles: {},
+      modelOverrides: {},
+      toolFormatChoices: DEFAULT_TOOL_FORMATS,
       providers: [],
       presets: [],
       catalogs: {},
@@ -267,14 +257,16 @@ export function createAbacusStore(bridge: AbacusBridge) {
             thread: threadFromSnapshot(init.thread),
             phase: "ready",
           });
+          // Do not block workspace/session switching on a full-machine session scan.
+          void get().refreshProjects();
           await Promise.all([
             get().refreshThreads(),
-            refreshProfiles(),
+            refreshConfig(),
             refreshPresets(),
-            get().refreshProjects(),
             refreshCommands(),
             refreshTasks(),
           ]);
+          void refreshModels();
         } catch (error) {
           set({ phase: "welcome", recent: await bridge.recentWorkspaces() });
           get().notify(errorMessage(error), "error");
@@ -300,16 +292,20 @@ export function createAbacusStore(bridge: AbacusBridge) {
         void get().refreshProjects();
       },
 
-      async refreshProjects() {
-        try {
-          set({ projects: await bridge.listProjects() });
-        } catch {
-          set({ projects: null });
-        }
+      refreshProjects() {
+        return (refreshingProjects ??= bridge
+          .listProjects()
+          .then(
+            (projects) => set({ projects }),
+            () => set({ projects: null }),
+          )
+          .finally(() => {
+            refreshingProjects = null;
+          }));
       },
 
       setView(view) {
-        set({ view, settingsFocus: null });
+        set({ view, settingsFocus: null, settingsAddProvider: false });
       },
 
       ...sessions.actions,
@@ -356,8 +352,9 @@ export function createAbacusStore(bridge: AbacusBridge) {
           if (thread) set({ thread: resolvePending(thread, id) });
         }),
 
-      ...profileActions(live, get, set, helpers),
-      refreshProfiles,
+      ...modelActions(live, get, set, helpers),
+      refreshConfig,
+      refreshModels,
 
       ...agentActions(live, get, set, { guard, applyConfig }),
       ...updateActions(live, get, set, errorMessage),

@@ -17,19 +17,21 @@ import type {
   BackgroundTask,
   Item,
   ModelCardEntry,
+  ModelOverrides,
+  ModelOverridesDraft,
   PresetEntry,
-  ProfileDraft,
-  ProfileEntry,
   ProviderDraft,
   ProviderEntry,
   ReasoningEffort,
   ThreadSummary,
+  UnifiedModelEntry,
   WindowsShell,
 } from "./protocol.js";
 import type { QueuedMessage } from "./queue.js";
 import type { ThreadView } from "./thread.js";
 
 export type Phase = "booting" | "welcome" | "connecting" | "ready" | "crashed";
+export type SettingsTab = "model" | "providers" | "agent" | "general";
 
 export interface Notice {
   id: number;
@@ -78,11 +80,19 @@ export interface AbacusState {
   section: "chat" | "code";
   /** The main pane: the open thread, or settings. */
   view: "chat" | "settings";
+  /** Active tab inside Settings. */
+  settingsTab: SettingsTab;
+  /** When true, Settings → Providers opens directly into the Add provider editor. */
+  settingsAddProvider: boolean;
   /** Where settings should scroll to once open. */
   settingsFocus: "updates" | null;
+  /** Whether the unified Model Switcher modal is open. */
+  modelSwitcherOpen: boolean;
+  /** Optional provider filter when opening the Model Switcher (null = All). */
+  modelSwitcherProvider: string | null;
   /** Newer releases of this app or the CLI, once checked; null until then. */
   updates: UpdateStatus | null;
-  /** No provider or profile yet: the window sets one up before the first turn. */
+  /** No provider or model yet: the window sets one up before the first turn. */
   needsSetup: boolean;
   /** Whether a long thread left idle is compacted; an abacus setting, not the thread's. */
   idleCompaction: boolean;
@@ -90,11 +100,23 @@ export interface AbacusState {
   agentLimits: AgentLimits | null;
   /** The shell behind the bash tool, for an abacus running on Windows; null elsewhere. */
   windowsShell: WindowsShell | null;
-  profiles: ProfileEntry[];
+  /** Unified model catalog across all configured providers (`models/list`). */
+  models: UnifiedModelEntry[];
+  modelsLoading: boolean;
+  /** Pinned favorite models (`provider/model`). */
+  favorites: string[];
+  /** Most recently used models (`provider/model`), newest first. */
+  recentModels: string[];
+  /** Global background roles (`aux`, `review`, `subagent`, `compaction` → `provider/model`). */
+  roles: Record<string, string>;
+  /** Optional per-model overrides keyed by `provider/model`. */
+  modelOverrides: Record<string, ModelOverrides>;
+  /** Known tool-call format choices from `config/read`. */
+  toolFormatChoices: string[];
   providers: ProviderEntry[];
   /** The ready-made providers to start from. */
   presets: PresetEntry[];
-  /** Each provider's models, by provider id, once asked for. */
+  /** Each provider's models, by provider id, once asked for (used in Setup). */
   catalogs: Record<string, ModelCardEntry[]>;
   notices: Notice[];
   crash: { code: number | null; tail: string } | null;
@@ -125,6 +147,9 @@ export interface AbacusState {
   /** A new thread in `path`, switching project first when it is another. */
   newThreadIn(path: string): Promise<void>;
   setView(view: AbacusState["view"]): void;
+  setSettingsTab(tab: SettingsTab, options?: { addProvider?: boolean }): void;
+  openModelSwitcher(provider?: string | null): void;
+  closeModelSwitcher(): void;
   setSection(section: AbacusState["section"]): void;
   /** Start the shown thread's server again if it went to sleep. */
   wake(): Promise<void>;
@@ -169,11 +194,14 @@ export interface AbacusState {
   answerApproval(id: string | number, decision: ApprovalDecision): Promise<void>;
   answerQuestion(id: string | number, selected: string[], custom?: string): Promise<void>;
 
-  /** Run another profile, from this session on and as the default. */
-  selectProfile(name: string): Promise<void>;
-  /** Add or change a profile; its name, or null when it could not be saved. */
-  saveProfile(draft: ProfileDraft): Promise<string | null>;
-  removeProfile(name: string): Promise<void>;
+  /** Switch the active session and default model (`provider/model`). */
+  selectModel(model: string): Promise<void>;
+  /** Pin or unpin a model; omit `favorite` to toggle. */
+  toggleFavorite(model: string, favorite?: boolean): Promise<void>;
+  /** Save optional per-model overrides; null fields clear back to auto/default. */
+  saveModelOverrides(draft: ModelOverridesDraft): Promise<ModelOverrides | null>;
+  /** Assign or clear a background role (`aux`, `review`, `subagent`, `compaction`). */
+  setRole(role: string, model: string | null): Promise<void>;
   /** Add or change a provider; its id, or null when it could not be saved. */
   saveProvider(draft: ProviderDraft): Promise<string | null>;
   removeProvider(id: string): Promise<void>;
@@ -182,7 +210,10 @@ export interface AbacusState {
     id: string,
     refresh?: boolean,
   ): Promise<{ models: ModelCardEntry[]; error: string | null }>;
-  refreshProfiles(): Promise<void>;
+  /** Fetch the unified model catalog across configured providers. */
+  refreshModels(options?: { provider?: string | null; refresh?: boolean }): Promise<void>;
+  /** Refresh providers, favorites, recents, roles, and model overrides from the server. */
+  refreshConfig(): Promise<void>;
   setMode(mode: AgentMode): Promise<void>;
   setReasoningEffort(effort: ReasoningEffort | null): Promise<void>;
   setIdleCompaction(enabled: boolean): Promise<void>;

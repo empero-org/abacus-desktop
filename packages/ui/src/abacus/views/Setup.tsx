@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select.js";
 import { useAbacus } from "../context.js";
-import { PROTOCOLS } from "../profiles.js";
+import { PROTOCOLS } from "../models.js";
 import type { PresetEntry, Protocol, ProviderDraft } from "../protocol.js";
 import { BrandMark } from "./BrandMark.js";
 import { Field } from "./Form.js";
@@ -47,7 +47,7 @@ export function Setup() {
           </h1>
           <p className="text-ui-lg text-foreground-subtle">
             {step.kind === "model"
-              ? "The one abacus starts with. It becomes a profile you can change, or add to, in Settings."
+              ? "The model abacus starts with. You can switch models or add providers anytime."
               : "abacus works with any OpenAI- or Anthropic-compatible API. Pick where your models come from; more can be added later in Settings."}
           </p>
         </header>
@@ -289,14 +289,14 @@ function Connect({
 }
 
 function ChooseModel({ id, onBack }: { id: string; onBack?: () => void }) {
-  const saveProfile = useAbacus((state) => state.saveProfile);
+  const selectModel = useAbacus((state) => state.selectModel);
   const [model, setModel] = useState("");
   const [busy, setBusy] = useState(false);
 
   const start = async () => {
     setBusy(true);
-    // Named after its model; the window leaves setup once it is active.
-    await saveProfile({ model: `${id}/${model}`, select: true });
+    // Selects the active model; the window leaves setup once it is active.
+    await selectModel(`${id}/${model}`);
     setBusy(false);
   };
 

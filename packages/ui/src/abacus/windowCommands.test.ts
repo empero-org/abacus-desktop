@@ -1,23 +1,26 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ReasoningEffort } from "./protocol.js";
 import type { AbacusState } from "./state.js";
-import { findProfile, nextEffort, runWindowCommand } from "./windowCommands.js";
+import { findModel, nextEffort, runWindowCommand } from "./windowCommands.js";
 
 function fakeState() {
   return {
     thread: { mode: "auto" },
-    profiles: [
-      { name: "kojo/kojo", model: "kojo/kojo" },
-      { name: "fast", model: "llama/qwen-3-4b" },
+    models: [
+      { id: "kojo/kojo", provider: "kojo", model: "kojo" },
+      { id: "llama/qwen-3-4b", provider: "llama", model: "qwen-3-4b" },
     ],
+    favorites: ["kojo/kojo"],
+    recentModels: ["llama/qwen-3-4b"],
     capabilities: { fork: true },
     newThread: vi.fn(async () => {}),
     forkThread: vi.fn(async () => {}),
     setView: vi.fn(),
+    openModelSwitcher: vi.fn(),
     compact: vi.fn(async () => {}),
     setMode: vi.fn(async () => {}),
     setReasoningEffort: vi.fn(async () => {}),
-    selectProfile: vi.fn(async () => {}),
+    selectModel: vi.fn(async () => {}),
     renameThread: vi.fn(async () => {}),
     runCommand: vi.fn(async () => {}),
     notify: vi.fn(),
@@ -31,10 +34,12 @@ describe("window commands", () => {
     expect(state.setMode).toHaveBeenCalledWith("yolo");
     await runWindowCommand(state, "effort", "auto");
     expect(state.setReasoningEffort).toHaveBeenCalledWith(null);
-    await runWindowCommand(state, "profile", "");
-    expect(state.setView).toHaveBeenCalledWith("settings");
-    await runWindowCommand(state, "profile", "Fast");
-    expect(state.selectProfile).toHaveBeenCalledWith("fast");
+    await runWindowCommand(state, "model", "");
+    expect(state.openModelSwitcher).toHaveBeenCalledWith(null);
+    await runWindowCommand(state, "model", "qwen-3-4b");
+    expect(state.selectModel).toHaveBeenCalledWith("llama/qwen-3-4b");
+    await runWindowCommand(state, "profile", "kojo/kojo");
+    expect(state.selectModel).toHaveBeenCalledWith("kojo/kojo");
     expect(await runWindowCommand(state, "fork", "")).toBe(true);
     expect(state.forkThread).toHaveBeenCalledWith();
   });
@@ -52,24 +57,20 @@ describe("window commands", () => {
     expect(await runWindowCommand(state, "review", "")).toBe(false);
   });
 
-  it("explains a bad argument instead of guessing", async () => {
+  it("explains a bad mode argument instead of guessing, and passes custom model refs through", async () => {
     const state = fakeState();
     expect(await runWindowCommand(state, "mode", "plan")).toBe(true);
     expect(state.setMode).not.toHaveBeenCalled();
     expect(state.notify).toHaveBeenCalledWith("Choose a mode: auto, yolo.", "warning");
-    await runWindowCommand(state, "profile", "nope");
-    expect(state.selectProfile).not.toHaveBeenCalled();
-    expect(state.notify).toHaveBeenLastCalledWith(
-      expect.stringContaining("kojo/kojo, fast"),
-      "warning",
-    );
+    await runWindowCommand(state, "model", "openrouter/anthropic/claude-opus-4");
+    expect(state.selectModel).toHaveBeenCalledWith("openrouter/anthropic/claude-opus-4");
   });
 
-  it("finds a profile by name, or by the one model it runs", () => {
+  it("finds a model by full provider/model or by unique bare model id", () => {
     const state = fakeState();
-    expect(findProfile(state, "FAST")).toBe("fast");
-    expect(findProfile(state, "llama/qwen-3-4b")).toBe("fast");
-    expect(findProfile(state, "llama/other")).toBeNull();
+    expect(findModel(state, "KOJO/KOJO")).toBe("kojo/kojo");
+    expect(findModel(state, "qwen-3-4b")).toBe("llama/qwen-3-4b");
+    expect(findModel(state, "llama/other")).toBeNull();
   });
 
   it("leaves skills, plugin commands and /btw to the app server", async () => {

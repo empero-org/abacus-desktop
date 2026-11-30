@@ -26,11 +26,11 @@ describe("commands", () => {
     expect(commands.find((command) => command.name === "btw")?.takesArgument).toBe(true);
   });
 
-  it("offers /profile and no longer /plan or /model", () => {
+  it("offers /model and no longer /plan or /profile", () => {
     const names = commands.map((command) => command.name);
-    expect(names).toContain("profile");
+    expect(names).toContain("model");
     expect(names).not.toContain("plan");
-    expect(names).not.toContain("model");
+    expect(names).not.toContain("profile");
   });
 
   it("parses what a draft asks for", () => {

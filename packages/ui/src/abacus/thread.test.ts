@@ -256,26 +256,25 @@ describe("applyNotification", () => {
     expect(thread.changedFiles[0]?.path).toBe("src/a.rs");
   });
 
-  it("follows the profile the session switches to", () => {
+  it("follows the model the session switches to", () => {
     const thread = run([
-      "thread/profile/updated",
+      "thread/model/updated",
       {
-        profile: "fast",
         model: "llama/qwen-3-4b",
         mode: "auto",
         reasoningEffort: "low",
         contextWindow: 32_000,
       },
     ]);
-    expect(thread.profile).toBe("fast");
     expect(thread.model).toBe("llama/qwen-3-4b");
     expect(thread.reasoningEffort).toBe("low");
     expect(thread.contextWindow).toBe(32_000);
-    // A window the CLI does not know keeps the one there was.
+    // Legacy thread/profile/updated still works, and unknown window keeps the existing one.
     const unknown = run([
       "thread/profile/updated",
       { profile: "x", model: "a/b", mode: "auto", reasoningEffort: null },
     ]);
+    expect(unknown.model).toBe("a/b");
     expect(unknown.contextWindow).toBe(128_000);
   });
 

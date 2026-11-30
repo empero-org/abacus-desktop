@@ -35,7 +35,7 @@ export function updateActions(
     },
 
     showUpdates() {
-      set({ view: "settings", settingsFocus: "updates" });
+      set({ view: "settings", settingsTab: "general", settingsFocus: "updates" });
     },
 
     async sendReport(report) {

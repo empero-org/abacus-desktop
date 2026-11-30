@@ -62,22 +62,14 @@ export async function runWindowCommand(
       if (theme) chooseColorScheme(theme as ColorScheme);
       return true;
     }
-    // `/model` is what the terminal used to call it.
-    case "profile":
-    case "model": {
+    case "model":
+    case "profile": {
       if (!argument) {
-        state.setView("settings");
+        state.openModelSwitcher(null);
         return true;
       }
-      const profile = findProfile(state, argument);
-      if (profile) await state.selectProfile(profile);
-      else
-        state.notify(
-          `No profile named ${argument}. Add one in settings, or choose one of: ${state.profiles
-            .map((entry) => entry.name)
-            .join(", ")}.`,
-          "warning",
-        );
+      const match = findModel(state, argument);
+      await state.selectModel(match ?? argument);
       return true;
     }
     case "rename":
@@ -105,13 +97,20 @@ export async function runWindowCommand(
   }
 }
 
-/** A profile by its name, or else the one profile running that `provider/model`. */
-export function findProfile(state: Pick<AbacusState, "profiles">, name: string): string | null {
-  const wanted = name.trim().toLowerCase();
-  const named = state.profiles.find((entry) => entry.name.toLowerCase() === wanted);
-  if (named) return named.name;
-  const running = state.profiles.filter((entry) => entry.model.toLowerCase() === wanted);
-  return running.length === 1 ? running[0]!.name : null;
+/** Resolve a typed model argument against known models (exact `provider/model` or unique model id). */
+export function findModel(
+  state: Pick<AbacusState, "models" | "favorites" | "recentModels">,
+  query: string,
+): string | null {
+  const wanted = query.trim().toLowerCase();
+  if (!wanted) return null;
+  for (const id of [...state.favorites, ...state.recentModels]) {
+    if (id.toLowerCase() === wanted) return id;
+  }
+  const exact = state.models.find((entry) => entry.id.toLowerCase() === wanted);
+  if (exact) return exact.id;
+  const byModel = state.models.filter((entry) => entry.model.toLowerCase() === wanted);
+  return byModel.length === 1 ? byModel[0]!.id : null;
 }
 
 /**

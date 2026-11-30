@@ -36,7 +36,9 @@ export function useCompletion(
   run: (text: string) => void,
 ): Completion {
   const commands = useAbacus((state) => state.commands);
-  const profiles = useAbacus((state) => state.profiles);
+  const models = useAbacus((state) => state.models);
+  const favorites = useAbacus((state) => state.favorites);
+  const recentModels = useAbacus((state) => state.recentModels);
   const searchFiles = useAbacus((state) => state.searchFiles);
   const [caret, setCaret] = useState(0);
   const [selected, setSelected] = useState(0);
@@ -46,16 +48,23 @@ export function useCompletion(
   const mention = useMemo(() => mentionAt(draft, caret), [draft, caret]);
   const query = mention ? mention.query : null;
   const options = useMemo(() => {
-    const names = profiles.map((profile) => profile.name);
+    const seen = new Set<string>();
+    const modelIds: string[] = [];
+    for (const id of [...favorites, ...recentModels, ...models.map((m) => m.id)]) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        modelIds.push(id);
+      }
+    }
     return (name: string) =>
       ({
         mode: MODE_OPTIONS,
         effort: EFFORT_OPTIONS,
         theme: THEME_OPTIONS,
-        profile: names.length ? names : undefined,
-        model: names.length ? names : undefined,
+        model: modelIds.length ? modelIds : undefined,
+        profile: modelIds.length ? modelIds : undefined,
       })[name];
-  }, [profiles]);
+  }, [models, favorites, recentModels]);
 
   // Files are searched by the app server; the latest query wins.
   useEffect(() => {
