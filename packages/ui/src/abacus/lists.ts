@@ -41,6 +41,45 @@ export function serverLists(bridge: AbacusBridge, get: Get, set: Set) {
         if (cfg.roles) patch.roles = cfg.roles;
         else if (cfg.settings?.roles) patch.roles = cfg.settings.roles;
         if (cfg.settings?.models) patch.modelOverrides = cfg.settings.models;
+        if (cfg.projectTrusted !== undefined) patch.projectTrusted = cfg.projectTrusted;
+        const agent = cfg.settings?.agent;
+        if (agent) {
+          if (agent.idle_compaction !== undefined) patch.idleCompaction = agent.idle_compaction;
+          if (agent.max_steps !== undefined && agent.tool_output_limit !== undefined) {
+            patch.agentLimits = {
+              maxSteps: agent.max_steps,
+              toolOutputLimit: agent.tool_output_limit,
+            };
+          }
+          if (agent.max_timers !== undefined) patch.maxTimers = agent.max_timers;
+          if (agent.token_compression !== undefined)
+            patch.tokenCompression = agent.token_compression;
+          if (agent.one_stream !== undefined) patch.oneStream = agent.one_stream;
+          if (agent.windows_shell !== undefined && get().capabilities.windowsShell) {
+            patch.windowsShell = agent.windows_shell;
+          }
+        }
+        const search = cfg.settings?.search;
+        if (search) {
+          const prev = get().search;
+          patch.search = {
+            enabled: search.enabled ?? prev.enabled,
+            backend: search.backend ?? prev.backend,
+            api_key_env: search.api_key_env ?? null,
+            instance_url: search.instance_url ?? null,
+          };
+        }
+        const ui = cfg.settings?.ui;
+        if (ui) {
+          if (ui.show_thinking !== undefined) patch.showThinking = ui.show_thinking;
+          if (ui.draft_replies !== undefined) patch.draftReplies = ui.draft_replies;
+        }
+        if (cfg.settings?.trace?.enabled !== undefined) {
+          patch.traceEnabled = cfg.settings.trace.enabled;
+        }
+        if (cfg.settings?.remote?.auto_share !== undefined) {
+          patch.remoteAutoShare = cfg.settings.remote.auto_share;
+        }
         const closed = cfg.choices?.closed?.["profiles.*.tool_format"];
         if (Array.isArray(closed)) {
           const formats = closed.filter((v): v is string => typeof v === "string" && v.length > 0);

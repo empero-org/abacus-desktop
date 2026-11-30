@@ -9,6 +9,7 @@ import { create } from "zustand";
 import type { AbacusBridge, ServerMessage } from "./bridge.js";
 import {
   classifyRequest,
+  INITIAL_CONFIG_STATE,
   type BackgroundTask,
   type ConfigValueResult,
   type InitializeResult,
@@ -176,9 +177,7 @@ export function createAbacusStore(bridge: AbacusBridge) {
       modelSwitcherProvider: null,
       updates: null,
       needsSetup: false,
-      idleCompaction: true,
-      agentLimits: null,
-      windowsShell: null,
+      ...INITIAL_CONFIG_STATE,
       models: [],
       modelsLoading: false,
       favorites: [],
@@ -251,6 +250,7 @@ export function createAbacusStore(bridge: AbacusBridge) {
             needsSetup: init.needsSetup ?? false,
             idleCompaction: init.idleCompaction ?? true,
             agentLimits: limitsOf(init),
+            maxTimers: init.maxTimers ?? 16,
             // Only an abacus running on Windows has a shell to pick.
             windowsShell: init.capabilities?.windowsShell ? (init.windowsShell ?? "cmd") : null,
             catalogs: {},

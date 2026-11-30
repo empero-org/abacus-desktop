@@ -1,16 +1,29 @@
-// Settings: tabbed into Model, Providers, Agent, and General (Appearance, Sync,
-// About). Agent & model settings are abacus's own (~/.abacus/config.toml), so a
-// change here is the change `/config` would make in the terminal.
+// Settings: tabbed into Model, Providers, Agent, Search, and General
+// (Appearance, Sync & Sharing, About & Updates). Agent, search & model
+// settings are abacus's own (~/.abacus/config.toml), so a change here is the
+// change `/config` would make in the terminal.
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { MonitorIcon, MoonIcon, RefreshCwIcon, SunIcon, XIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  BotIcon,
+  MonitorIcon,
+  MoonIcon,
+  PlugIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  SlidersHorizontalIcon,
+  SparklesIcon,
+  SunIcon,
+  XIcon,
+} from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
 import { useAbacus } from "../context.js";
-import type { AgentMode, WindowsShell } from "../protocol.js";
 import type { SettingsTab } from "../state.js";
-import { LimitInput } from "./Form.js";
+import { AgentTab } from "./AgentSettings.js";
 import { ModelTab } from "./ModelSettings.js";
 import { ProviderList } from "./Providers.js";
+import { SearchTab } from "./SearchSettings.js";
+import { Row, Section, Segmented, TOGGLE } from "./SettingsParts.js";
 import { Updates } from "./Updates.js";
 import { chooseColorScheme, useColorSchemeChoice, type ColorScheme } from "../useColorScheme.js";
 import {
@@ -19,11 +32,12 @@ import {
   type ContentWidth,
 } from "../useContentWidth.js";
 
-const TABS: { value: SettingsTab; label: string }[] = [
-  { value: "model", label: "Model" },
-  { value: "providers", label: "Providers" },
-  { value: "agent", label: "Agent" },
-  { value: "general", label: "General" },
+const TABS: { value: SettingsTab; label: string; icon: typeof SparklesIcon }[] = [
+  { value: "model", label: "Model", icon: SparklesIcon },
+  { value: "providers", label: "Providers", icon: PlugIcon },
+  { value: "agent", label: "Agent", icon: BotIcon },
+  { value: "search", label: "Search", icon: SearchIcon },
+  { value: "general", label: "General", icon: SlidersHorizontalIcon },
 ];
 
 export function Settings() {
@@ -54,22 +68,27 @@ export function Settings() {
           </button>
         </header>
 
-        <nav className="flex gap-1 border-b pb-2" role="tablist" aria-label="Settings sections">
-          {TABS.map((entry) => (
+        <nav
+          className="flex flex-wrap gap-1 border-b pb-2.5"
+          role="tablist"
+          aria-label="Settings sections"
+        >
+          {TABS.map(({ value, label, icon: Icon }) => (
             <button
-              key={entry.value}
+              key={value}
               type="button"
               role="tab"
-              aria-selected={tab === entry.value}
-              onClick={() => setSettingsTab(entry.value)}
+              aria-selected={tab === value}
+              onClick={() => setSettingsTab(value)}
               className={cn(
-                "rounded-md px-3 py-1.5 text-ui-sm font-medium transition-colors",
-                tab === entry.value
+                "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-ui-sm font-medium transition-colors",
+                tab === value
                   ? "bg-card-selected text-foreground shadow-sm"
                   : "text-foreground-subtle hover:bg-hover hover:text-foreground",
               )}
             >
-              {entry.label}
+              <Icon className="size-3.5 shrink-0" />
+              {label}
             </button>
           ))}
         </nav>
@@ -78,81 +97,16 @@ export function Settings() {
           {tab === "model" ? <ModelTab /> : null}
           {tab === "providers" ? <ProvidersTab /> : null}
           {tab === "agent" ? <AgentTab /> : null}
+          {tab === "search" ? <SearchTab /> : null}
           {tab === "general" ? (
             <>
               <Appearance />
-              <Sync />
+              <SyncAndSharing />
               <About />
             </>
           ) : null}
         </div>
       </div>
-    </div>
-  );
-}
-
-function Section({
-  title,
-  hint,
-  children,
-}: {
-  title: string;
-  hint?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <h2 className="abacus-label">{title}</h2>
-        {hint ? <p className="text-ui-sm text-foreground-subtlest">{hint}</p> : null}
-      </div>
-      <div className="flex flex-col divide-y rounded-xl border bg-card">{children}</div>
-    </section>
-  );
-}
-
-function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-6 px-4 py-3.5">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-ui-base">{label}</span>
-        {hint ? <span className="text-ui-sm text-foreground-subtlest">{hint}</span> : null}
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
-  );
-}
-
-function Segmented<T extends string>({
-  value,
-  options,
-  onChange,
-  disabled,
-}: {
-  value: T;
-  options: { value: T; label: string; icon?: typeof SunIcon }[];
-  onChange: (value: T) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="flex rounded-lg bg-background p-0.5" role="radiogroup">
-      {options.map(({ value: option, label, icon: Icon }) => (
-        <button
-          key={option}
-          type="button"
-          role="radio"
-          aria-checked={option === value}
-          disabled={disabled}
-          onClick={() => onChange(option)}
-          className={cn(
-            "flex items-center gap-1.5 rounded-md px-3 py-1 text-ui-sm text-foreground-subtle hover:text-foreground disabled:opacity-50",
-            option === value && "bg-card-selected text-foreground shadow-sm",
-          )}
-        >
-          {Icon ? <Icon className="size-3.5" /> : null}
-          {label}
-        </button>
-      ))}
     </div>
   );
 }
@@ -176,112 +130,6 @@ function ProvidersTab() {
   );
 }
 
-const MODES: { value: AgentMode; label: string }[] = [
-  { value: "auto", label: "Auto" },
-  { value: "yolo", label: "YOLO" },
-];
-
-const MODE_HINTS: Record<AgentMode, string> = {
-  auto: "A reviewer model checks anything beyond edits in this project; you are asked only when it cannot decide.",
-  yolo: "Everything runs without review or asking, for this session.",
-};
-
-const SHELLS: { value: WindowsShell; label: string }[] = [
-  { value: "cmd", label: "cmd" },
-  { value: "powershell", label: "PowerShell" },
-];
-
-const TOGGLE: { value: "on" | "off"; label: string }[] = [
-  { value: "on", label: "On" },
-  { value: "off", label: "Off" },
-];
-
-function AgentTab() {
-  const thread = useAbacus((state) => state.thread);
-  const ready = useAbacus((state) => state.phase === "ready");
-  const setMode = useAbacus((state) => state.setMode);
-  const idleCompaction = useAbacus((state) => state.idleCompaction);
-  const setIdleCompaction = useAbacus((state) => state.setIdleCompaction);
-  const canIdleCompact = useAbacus((state) => Boolean(state.capabilities.idleCompaction));
-  const limits = useAbacus((state) => state.agentLimits);
-  const setAgentLimit = useAbacus((state) => state.setAgentLimit);
-  // Set only when the project's abacus runs on Windows, which may not be this
-  // computer: a project on a server runs the server's shell.
-  const windowsShell = useAbacus((state) => state.windowsShell);
-  const setWindowsShell = useAbacus((state) => state.setWindowsShell);
-
-  if (!thread || !ready) {
-    return (
-      <Section title="Agent" hint="Open a project to change mode, limits, and shell settings.">
-        <div className="px-4 py-3.5 text-ui-sm text-foreground-subtlest">No project open.</div>
-      </Section>
-    );
-  }
-
-  return (
-    <Section
-      title="Agent"
-      hint="Saved to your abacus settings, so the terminal uses the same limits and shell."
-    >
-      <Row label="Mode" hint={MODE_HINTS[thread.mode]}>
-        <Segmented value={thread.mode} options={MODES} onChange={(mode) => void setMode(mode)} />
-      </Row>
-      {canIdleCompact ? (
-        <Row
-          label="Idle compaction"
-          hint="When a long session sits idle for about 4½ minutes, it is summarised while the provider still has it cached, so your next message does not resend the whole history. Not for local servers."
-        >
-          <Segmented
-            value={idleCompaction ? "on" : "off"}
-            options={TOGGLE}
-            onChange={(value) => void setIdleCompaction(value === "on")}
-          />
-        </Row>
-      ) : null}
-      {limits ? (
-        <>
-          <Row
-            label="Steps per turn"
-            hint="Model round trips (each with its tool calls) one turn may take before it stops; another message carries on. 1 to 1024."
-          >
-            <LimitInput
-              value={limits.maxSteps}
-              min={1}
-              max={1024}
-              label="Steps per turn"
-              onChange={(value) => void setAgentLimit("max_steps", value)}
-            />
-          </Row>
-          <Row
-            label="Tool output kept"
-            hint="Characters of each tool result the model sees; the rest is cut. 2,000 to 200,000."
-          >
-            <LimitInput
-              value={limits.toolOutputLimit}
-              min={2_000}
-              max={200_000}
-              label="Tool output kept"
-              onChange={(value) => void setAgentLimit("tool_output_limit", value)}
-            />
-          </Row>
-        </>
-      ) : null}
-      {windowsShell ? (
-        <Row
-          label="Windows shell"
-          hint="What the agent's bash tool runs commands through on Windows. The tool tells the model which, so it writes the right syntax."
-        >
-          <Segmented
-            value={windowsShell}
-            options={SHELLS}
-            onChange={(shell) => void setWindowsShell(shell)}
-          />
-        </Row>
-      ) : null}
-    </Section>
-  );
-}
-
 const SCHEMES: { value: ColorScheme; label: string; icon: typeof SunIcon }[] = [
   { value: "dark", label: "Dark", icon: MoonIcon },
   { value: "light", label: "Light", icon: SunIcon },
@@ -298,6 +146,11 @@ const WIDTHS: { value: ContentWidth; label: string }[] = [
 function Appearance() {
   const scheme = useColorSchemeChoice();
   const width = useContentWidthChoice();
+  const ready = useAbacus((state) => state.phase === "ready");
+  const showThinking = useAbacus((state) => state.showThinking);
+  const draftReplies = useAbacus((state) => state.draftReplies);
+  const writeConfigValue = useAbacus((state) => state.writeConfigValue);
+
   return (
     <Section title="Appearance">
       <Row label="Theme">
@@ -306,11 +159,36 @@ function Appearance() {
       <Row label="Content width" hint="How wide the conversation and composer grow.">
         <Segmented value={width} options={WIDTHS} onChange={chooseContentWidth} />
       </Row>
+      <Row
+        label="Show thinking"
+        hint="Display the model's reasoning blocks in the transcript when the provider streams them."
+      >
+        <Segmented
+          value={showThinking ? "on" : "off"}
+          options={TOGGLE}
+          disabled={!ready}
+          onChange={(value) => void writeConfigValue("show_thinking", value === "on")}
+        />
+      </Row>
+      <Row
+        label="Draft next message"
+        hint="Suggest a likely follow-up in the empty composer after a turn finishes."
+      >
+        <Segmented
+          value={draftReplies ? "on" : "off"}
+          options={TOGGLE}
+          disabled={!ready}
+          onChange={(value) => void writeConfigValue("draft_replies", value === "on")}
+        />
+      </Row>
     </Section>
   );
 }
 
-function Sync() {
+function SyncAndSharing() {
+  const ready = useAbacus((state) => state.phase === "ready");
+  const remoteAutoShare = useAbacus((state) => state.remoteAutoShare);
+  const writeConfigValue = useAbacus((state) => state.writeConfigValue);
   const [status, setStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const load = useCallback(async () => {
@@ -328,7 +206,7 @@ function Sync() {
 
   return (
     <Section
-      title="Abacus Sync"
+      title="Sync & Sharing"
       hint={
         <>
           Sessions sync across your devices when signed in. Sign in or out with{" "}
@@ -337,6 +215,17 @@ function Sync() {
         </>
       }
     >
+      <Row
+        label="Auto-share sessions"
+        hint="Automatically share interactive sessions through Abacus Sync so they can be followed or steered remotely."
+      >
+        <Segmented
+          value={remoteAutoShare ? "on" : "off"}
+          options={TOGGLE}
+          disabled={!ready}
+          onChange={(value) => void writeConfigValue("remote_auto_share", value === "on")}
+        />
+      </Row>
       <div className="flex items-start gap-3 px-4 py-3.5">
         <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-ui-sm leading-relaxed whitespace-pre-wrap text-foreground-subtle">
           {status ?? "Checking…"}
@@ -375,7 +264,7 @@ function About() {
   );
 
   return (
-    <Section title="About">
+    <Section title="About & Updates">
       <Row label="Abacus desktop">
         <span className="font-mono text-ui-sm text-foreground-subtle">
           {appInfo?.version ?? "—"}

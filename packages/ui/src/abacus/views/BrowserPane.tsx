@@ -8,6 +8,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type DragEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -15,6 +16,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   GlobeIcon,
+  GripVerticalIcon,
   Maximize2Icon,
   Minimize2Icon,
   PanelRightIcon,
@@ -24,16 +26,10 @@ import {
   XIcon,
 } from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
-import { Button } from "@/components/ui/button.js";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip.js";
+import { TooltipProvider } from "@/components/ui/tooltip.js";
 import type { BrowserState } from "../bridge.js";
 import { useColorScheme } from "../useColorScheme.js";
-import { BrandMark } from "./BrandMark.js";
+import { BrowserEmptyState, BrowserPoppedNotice, DockIconButton, hostOf } from "./DockChrome.js";
 
 /** The pane's width while it is not expanded, kept for the next launch. */
 const WIDTH_KEY = "abacus.browserWidth";
@@ -44,8 +40,8 @@ const CONVERSATION_MIN = 360;
 
 function savedWidth(): number {
   try {
-    const width = Number(localStorage.getItem(WIDTH_KEY));
-    return Number.isFinite(width) && width >= MIN_WIDTH ? width : DEFAULT_WIDTH;
+    const w = Number(localStorage.getItem(WIDTH_KEY));
+    return Number.isFinite(w) && w >= MIN_WIDTH ? w : DEFAULT_WIDTH;
   } catch {
     return DEFAULT_WIDTH;
   }
@@ -61,6 +57,15 @@ export function BrowserPane({
   width,
   onWidthChange,
   popped = false,
+  docked = false,
+  dockPosition,
+  resizing = false,
+  canMoveLeft = false,
+  canMoveRight = false,
+  onMoveLeft,
+  onMoveRight,
+  onDragStart,
+  onDragEnd,
 }: {
   expanded: boolean;
   /** Something of the window's sits over the pane (a panel, a dialog): the page steps aside. */
@@ -72,6 +77,18 @@ export function BrowserPane({
   onWidthChange?: (width: number) => void;
   /** This is a window of the browser's own (popped out), not the app's pane. */
   popped?: boolean;
+  /** Hosted inside the workspace's dockable flex row (shared resize dividers). */
+  docked?: boolean;
+  /** Current dock index; triggers a native WebContentsView bounds update when moved. */
+  dockPosition?: number;
+  /** True while a workspace divider is being dragged so the native view steps aside. */
+  resizing?: boolean;
+  canMoveLeft?: boolean;
+  canMoveRight?: boolean;
+  onMoveLeft?: () => void;
+  onMoveRight?: () => void;
+  onDragStart?: (event: DragEvent<HTMLElement>) => void;
+  onDragEnd?: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
   const browser = window.abacus?.browser;
@@ -104,17 +121,19 @@ export function BrowserPane({
     const place = () => {
       const rect = element.getBoundingClientRect();
       browser.setBounds(
-        covered || dragging || rect.width < 1 || rect.height < 1
+        covered || dragging || resizing || rect.width < 1 || rect.height < 1
           ? null
           : { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
       );
     };
     place();
-    // The page moves without resizing when a pane beside it opens or closes,
-    // which resizes the panes beside it: watch them too.
+    // The page moves without resizing when a pane beside it opens, closes, or
+    // reorders, which resizes the panes beside it: watch them too.
     const observer = new ResizeObserver(place);
     observer.observe(element);
-    for (const pane of element.closest("aside")?.parentElement?.children ?? []) {
+    const aside = element.closest("aside");
+    const container = docked ? aside?.parentElement?.parentElement : aside?.parentElement;
+    for (const pane of container?.children ?? []) {
       observer.observe(pane);
     }
     window.addEventListener("resize", place);
@@ -123,28 +142,28 @@ export function BrowserPane({
       window.removeEventListener("resize", place);
       browser.setBounds(null);
     };
-  }, [browser, covered, dragging, active?.id, expanded, state.poppedOut]);
+  }, [
+    browser,
+    covered,
+    dragging,
+    resizing,
+    docked,
+    dockPosition,
+    active?.id,
+    expanded,
+    state.poppedOut,
+  ]);
 
   if (!browser) return null;
 
   // Popped out, the app's pane only says where the browser went.
   if (state.poppedOut && !popped) {
     return (
-      <aside
-        className="flex w-72 shrink-0 flex-col items-center justify-center gap-3 border-l bg-panel px-6 text-center"
-        aria-label="Browser"
-      >
-        <SquareArrowOutUpRightIcon className="size-5 text-foreground-subtle" />
-        <p className="text-ui-sm text-foreground-subtle">The browser is in a window of its own.</p>
-        <div className="flex gap-2">
-          <Button variant="ghost" size="sm" onClick={() => void browser.popOut()}>
-            Show it
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => void browser.dock()}>
-            Bring it back
-          </Button>
-        </div>
-      </aside>
+      <BrowserPoppedNotice
+        docked={docked}
+        onShow={() => void browser.popOut()}
+        onDock={() => void browser.dock()}
+      />
     );
   }
 
@@ -179,7 +198,6 @@ export function BrowserPane({
     else void browser.open(input);
     setEditing(false);
   };
-
   const detect = async () => {
     const url = await browser.detectDevServer();
     if (url) void browser.open(url);
@@ -190,16 +208,16 @@ export function BrowserPane({
     <aside
       className={cn(
         "relative flex flex-col bg-panel",
-        popped
-          ? "min-w-0 flex-1"
+        popped || docked
+          ? "min-h-0 min-w-0 flex-1"
           : expanded
             ? "w-[min(78%,calc(100%-360px))] shrink-0 border-l"
             : "max-w-[calc(100%-360px)] min-w-80 border-l",
       )}
-      style={popped || expanded ? undefined : { width: width ?? DEFAULT_WIDTH }}
+      style={popped || docked || expanded ? undefined : { width: width ?? DEFAULT_WIDTH }}
       aria-label="Browser"
     >
-      {popped || expanded || !onWidthChange ? null : (
+      {popped || docked || expanded || !onWidthChange ? null : (
         <div
           role="separator"
           aria-orientation="vertical"
@@ -211,7 +229,20 @@ export function BrowserPane({
           )}
         />
       )}
-      <div className="flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-2">
+      <div
+        draggable={docked && !popped}
+        onDragStart={docked && !popped ? onDragStart : undefined}
+        onDragEnd={docked && !popped ? onDragEnd : undefined}
+        className="flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-2"
+      >
+        {docked && !popped ? (
+          <span
+            className="flex shrink-0 cursor-grab items-center text-foreground-subtlest active:cursor-grabbing"
+            title="Drag to reorder pane"
+          >
+            <GripVerticalIcon className="size-3.5" />
+          </span>
+        ) : null}
         <div
           className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto scrollbar-hide"
           role="tablist"
@@ -257,19 +288,31 @@ export function BrowserPane({
           </PaneButton>
         ) : (
           <>
+            {docked && onMoveLeft && onMoveRight ? (
+              <>
+                <PaneButton label="Move pane left" disabled={!canMoveLeft} onClick={onMoveLeft}>
+                  <ArrowLeftIcon className="size-3.5" />
+                </PaneButton>
+                <PaneButton label="Move pane right" disabled={!canMoveRight} onClick={onMoveRight}>
+                  <ArrowRightIcon className="size-3.5" />
+                </PaneButton>
+              </>
+            ) : null}
             <PaneButton label="Pop out" onClick={() => void browser.popOut()}>
               <SquareArrowOutUpRightIcon className="size-3.5" />
             </PaneButton>
-            <PaneButton
-              label={expanded ? "Collapse" : "Expand"}
-              onClick={() => onExpandedChange(!expanded)}
-            >
-              {expanded ? (
-                <Minimize2Icon className="size-3.5" />
-              ) : (
-                <Maximize2Icon className="size-3.5" />
-              )}
-            </PaneButton>
+            {!docked ? (
+              <PaneButton
+                label={expanded ? "Collapse" : "Expand"}
+                onClick={() => onExpandedChange(!expanded)}
+              >
+                {expanded ? (
+                  <Minimize2Icon className="size-3.5" />
+                ) : (
+                  <Maximize2Icon className="size-3.5" />
+                )}
+              </PaneButton>
+            ) : null}
             <PaneButton label="Close browser" onClick={onClose}>
               <XIcon className="size-3.5" />
             </PaneButton>
@@ -343,67 +386,19 @@ export function BrowserPane({
             state.agent && "outline-2 -outline-offset-2 outline-brand",
           )}
         />
-        {state.tabs.length === 0 ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center">
-            <BrandMark className="size-7 text-foreground-subtle" />
-            <h3 className="text-ui-lg font-medium">Browse with abacus</h3>
-            <p className="max-w-sm text-ui-sm text-foreground-subtle">
-              Type a URL, or ask abacus to open a site. It can read pages, click and type here while
-              you watch.
-            </p>
-            <p className="text-ui-sm text-foreground-subtlest">
-              Preview your app instead?{" "}
-              <button
-                type="button"
-                onClick={() => void detect()}
-                className="text-brand hover:underline"
-              >
-                Detect dev server
-              </button>
-            </p>
-          </div>
-        ) : null}
+        {state.tabs.length === 0 ? <BrowserEmptyState onDetect={() => void detect()} /> : null}
       </div>
     </aside>
   );
 }
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return "";
-  }
-}
-
-function PaneButton({
-  label,
-  onClick,
-  disabled,
-  children,
-}: {
+function PaneButton(props: {
   label: string;
   onClick: () => void;
   disabled?: boolean;
   children: ReactNode;
 }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          onClick={onClick}
-          disabled={disabled}
-          className="shrink-0 rounded-md p-1.5 text-foreground-subtle hover:bg-hover hover:text-foreground disabled:opacity-35 disabled:hover:bg-transparent"
-          aria-label={label}
-        >
-          {children}
-        </button>
-      </TooltipTrigger>
-      {/* Above: the page is a native view, and would cover a tooltip drawn below. */}
-      <TooltipContent side="top">{label}</TooltipContent>
-    </Tooltip>
-  );
+  return <DockIconButton {...props} side="top" />;
 }
 
 /**

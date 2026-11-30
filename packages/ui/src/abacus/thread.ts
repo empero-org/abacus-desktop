@@ -44,6 +44,8 @@ export interface ThreadView {
   items: Item[];
   /** The running turn, or null when the agent is idle. */
   turnId: string | null;
+  /** Epoch ms when the running turn started, or null when idle. */
+  turnStartedAt: number | null;
   lastTurnStatus: string | null;
   changedFiles: ChangedFile[];
   /** Requests the agent is blocked on, oldest first. */
@@ -67,6 +69,7 @@ export function threadFromSnapshot(snapshot: ThreadSnapshot): ThreadView {
     timers: snapshot.timers ?? [],
     items: snapshot.items ?? [],
     turnId: null,
+    turnStartedAt: null,
     lastTurnStatus: null,
     changedFiles: [],
     pending: [],
@@ -108,7 +111,7 @@ export function applyNotification(thread: ThreadView, method: string, params: un
   switch (method) {
     case "turn/started": {
       const { turnId } = params as Notifications["turn/started"];
-      return { ...thread, turnId, lastTurnStatus: null };
+      return { ...thread, turnId, turnStartedAt: Date.now(), lastTurnStatus: null };
     }
     case "turn/completed": {
       const { status, name } = params as Notifications["turn/completed"];
@@ -116,6 +119,7 @@ export function applyNotification(thread: ThreadView, method: string, params: un
       return {
         ...thread,
         turnId: null,
+        turnStartedAt: null,
         lastTurnStatus: status,
         name: name ?? thread.name,
         pending: [],

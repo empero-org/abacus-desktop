@@ -23,15 +23,17 @@ import type {
   ProviderDraft,
   ProviderEntry,
   ReasoningEffort,
+  SearchSettings,
   ThreadSummary,
   UnifiedModelEntry,
   WindowsShell,
+  WritableConfigKey,
 } from "./protocol.js";
 import type { QueuedMessage } from "./queue.js";
 import type { ThreadView } from "./thread.js";
 
 export type Phase = "booting" | "welcome" | "connecting" | "ready" | "crashed";
-export type SettingsTab = "model" | "providers" | "agent" | "general";
+export type SettingsTab = "model" | "providers" | "agent" | "search" | "general";
 
 export interface Notice {
   id: number;
@@ -98,8 +100,26 @@ export interface AbacusState {
   idleCompaction: boolean;
   /** How far one turn may go; null when the app server cannot change it. */
   agentLimits: AgentLimits | null;
+  /** Timers the agent may have waiting at once (0 disables timers). */
+  maxTimers: number;
   /** The shell behind the bash tool, for an abacus running on Windows; null elsewhere. */
   windowsShell: WindowsShell | null;
+  /** Balanced high-savings mode for upstream tokens (`agent.token_compression`). */
+  tokenCompression: boolean;
+  /** Allow only one non-subagent upstream request at a time (`agent.one_stream`). */
+  oneStream: boolean;
+  /** Local training-trace capture (`trace.enabled`). */
+  traceEnabled: boolean;
+  /** Whether the active workspace is trusted for project plugins/hooks/MCPs. */
+  projectTrusted: boolean;
+  /** Web search settings (`[search]`). */
+  search: SearchSettings;
+  /** Whether to show model reasoning blocks in the transcript (`ui.show_thinking`). */
+  showThinking: boolean;
+  /** Draft a likely next message in the empty composer (`ui.draft_replies`). */
+  draftReplies: boolean;
+  /** Auto-share interactive sessions through Abacus Sync (`remote.auto_share`). */
+  remoteAutoShare: boolean;
   /** Unified model catalog across all configured providers (`models/list`). */
   models: UnifiedModelEntry[];
   modelsLoading: boolean;
@@ -214,11 +234,16 @@ export interface AbacusState {
   refreshModels(options?: { provider?: string | null; refresh?: boolean }): Promise<void>;
   /** Refresh providers, favorites, recents, roles, and model overrides from the server. */
   refreshConfig(): Promise<void>;
+  /** Write any supported config key via `config/value/write`; returns whether it succeeded. */
+  writeConfigValue(key: WritableConfigKey, value: unknown): Promise<boolean>;
   setMode(mode: AgentMode): Promise<void>;
   setReasoningEffort(effort: ReasoningEffort | null): Promise<void>;
   setIdleCompaction(enabled: boolean): Promise<void>;
   /** Change one of the agent's limits, for every session from the next turn on. */
-  setAgentLimit(key: "max_steps" | "tool_output_limit", value: number): Promise<void>;
+  setAgentLimit(
+    key: "max_steps" | "tool_output_limit" | "max_timers",
+    value: number,
+  ): Promise<void>;
   /** Run the bash tool's commands through cmd or PowerShell, for every session from the next turn on. */
   setWindowsShell(shell: WindowsShell): Promise<void>;
   /**

@@ -219,9 +219,11 @@ function CopyButton({ text }: { text: string }) {
 }
 
 function Reasoning({ text, streaming }: { text: string; streaming: boolean }) {
+  const showThinking = useAbacus((state) => state.showThinking);
   const [open, setOpen] = useState(streaming);
   // Open while it streams, fold away once the agent moves on.
   useEffect(() => setOpen(streaming), [streaming]);
+  if (!showThinking) return null;
   if (!text.trim() && !streaming) return null;
   // What it was about reads in place of "Thought", as a tool call's purpose does.
   const title = thoughtTitle(text);

@@ -20,6 +20,7 @@ interface Helpers {
 
 type AgentActions = Pick<
   AbacusState,
+  | "writeConfigValue"
   | "setMode"
   | "setReasoningEffort"
   | "setIdleCompaction"
@@ -34,12 +35,20 @@ export function agentActions(
   set: Set,
   { guard, applyConfig }: Helpers,
 ): AgentActions {
-  const write = (key: WritableConfigKey, value: unknown) =>
-    guard(async () =>
-      applyConfig(await bridge.request<ConfigValueResult>("config/value/write", { key, value })),
-    );
+  const writeConfigValue = async (key: WritableConfigKey, value: unknown): Promise<boolean> => {
+    let ok = false;
+    await guard(async () => {
+      applyConfig(await bridge.request<ConfigValueResult>("config/value/write", { key, value }));
+      ok = true;
+    });
+    return ok;
+  };
+  const write = async (key: WritableConfigKey, value: unknown): Promise<void> => {
+    await writeConfigValue(key, value);
+  };
 
   return {
+    writeConfigValue,
     setMode: (mode) => write("mode", mode),
     setReasoningEffort: (effort) => write("reasoning_effort", effort),
     setIdleCompaction: (enabled) => write("idle_compaction", enabled),

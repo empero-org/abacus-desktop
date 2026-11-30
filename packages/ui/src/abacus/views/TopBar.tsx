@@ -3,7 +3,15 @@
 // toggle. On Windows and Linux the native caption buttons overlay its right end.
 
 import { useEffect, useRef, useState } from "react";
-import { BotIcon, FileDiffIcon, GlobeIcon, PanelLeftIcon, SquareTerminalIcon } from "lucide-react";
+import {
+  ArrowLeftRightIcon,
+  BotIcon,
+  Code2Icon,
+  FileDiffIcon,
+  GlobeIcon,
+  PanelLeftIcon,
+  SquareTerminalIcon,
+} from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.js";
 import { useAbacus } from "../context.js";
@@ -19,8 +27,11 @@ export function TopBar({
   tasksOpen,
   tasksRunning,
   onToggleTasks,
+  codeOpen,
+  onToggleCode,
   browserOpen,
   onToggleBrowser,
+  onSwapPanes,
 }: {
   platform: string | undefined;
   sidebarOpen: boolean;
@@ -34,9 +45,14 @@ export function TopBar({
   tasksRunning: number;
   /** Absent until the agent has started any background work. */
   onToggleTasks?: () => void;
+  codeOpen: boolean;
+  /** Absent when there is no project to open the code editor in. */
+  onToggleCode?: () => void;
   browserOpen: boolean;
   /** Absent without an open project. */
   onToggleBrowser?: () => void;
+  /** Present when two or more dockable panes are open together. */
+  onSwapPanes?: () => void;
 }) {
   const thread = useAbacus((state) => state.thread);
   const ready = useAbacus((state) => state.phase === "ready" && state.view === "chat");
@@ -95,6 +111,44 @@ export function TopBar({
           </TooltipTrigger>
           <TooltipContent side="bottom">
             Background tasks{tasksRunning > 0 ? ` · ${tasksRunning} running` : ""}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
+
+      {onSwapPanes ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={onSwapPanes}
+              className="rounded-md p-1.5 text-foreground-subtle hover:bg-hover hover:text-foreground"
+              aria-label="Swap pane layout"
+            >
+              <ArrowLeftRightIcon className="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Swap pane order</TooltipContent>
+        </Tooltip>
+      ) : null}
+
+      {onToggleCode ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={onToggleCode}
+              aria-pressed={codeOpen}
+              className={cn(
+                "rounded-md p-1.5 text-foreground-subtle hover:bg-hover hover:text-foreground",
+                codeOpen && "bg-selected text-foreground",
+              )}
+              aria-label={codeOpen ? "Hide code editor" : "Show code editor"}
+            >
+              <Code2Icon className="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            {codeOpen ? "Hide code" : "Code"} ({platform === "darwin" ? "⌘E" : "Ctrl+E"})
           </TooltipContent>
         </Tooltip>
       ) : null}

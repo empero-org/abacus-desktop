@@ -89,6 +89,32 @@ export interface PinsBridge {
   onChange(listener: (pins: Pins) => void): () => void;
 }
 
+/** An entry in a workspace folder, for the code editor's file browser. */
+export interface EditorDirEntry {
+  name: string;
+  /** Path relative to the workspace root, using `/` separators. */
+  path: string;
+  isDir: boolean;
+  size: number;
+}
+
+export interface EditorFileContent {
+  content: string;
+  path: string;
+  size: number;
+  mtimeMs: number;
+}
+
+/** Workspace-confined file access for the built-in code editor. */
+export interface EditorBridge {
+  listDir(workspace: string, relDir?: string): Promise<EditorDirEntry[]>;
+  readFile(workspace: string, relPath: string): Promise<EditorFileContent | null>;
+  writeFile(workspace: string, relPath: string, content: string): Promise<{ mtimeMs: number }>;
+  createFile(workspace: string, relPath: string): Promise<void>;
+  createDir(workspace: string, relPath: string): Promise<void>;
+  listFiles(workspace: string): Promise<string[]>;
+}
+
 /** A file a card in the transcript shows (`present_files`). */
 export interface ShownFile {
   path: string;
@@ -252,6 +278,7 @@ export interface AbacusBridge {
   groups: GroupsBridge;
   pins: PinsBridge;
   files: FilesBridge;
+  editor: EditorBridge;
 
   /** Where a dropped or picked file lives on disk; null for one with no path (pasted from a browser). */
   pathForFile(file: File): string | null;

@@ -25,6 +25,7 @@ import { listSessions, mergeProjects } from "./projects.js";
 import type { Browser } from "./browser.js";
 import { BrowserWindows } from "./browserWindows.js";
 import { BROWSER_TOOLS, isBrowserTool, runBrowserTool } from "./browserTools.js";
+import { answerEditorRequests } from "./editor.js";
 import {
   answerFileRequests,
   PRESENT_TOOL,
@@ -394,6 +395,7 @@ function registerIpc(): void {
     if (typeof url === "string" && isExternalUrl(url)) return shell.openExternal(url);
   });
   answerFileRequests(browserFor);
+  answerEditorRequests();
   ipcMain.handle("shell:reveal", async (_event, path: unknown) => {
     if (typeof path !== "string" || !existsSync(path)) return;
     // A folder opens in the file manager; a file is shown selected in its folder.

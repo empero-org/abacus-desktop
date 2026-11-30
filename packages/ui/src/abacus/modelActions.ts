@@ -51,8 +51,17 @@ export function applyConfigState(get: Get, set: Set, result: ConfigValueResult) 
   if (result.idleCompaction !== undefined) patch.idleCompaction = result.idleCompaction;
   const limits = limitsOf(result);
   if (limits) patch.agentLimits = limits;
+  if (result.maxTimers !== undefined) patch.maxTimers = result.maxTimers;
   if (result.windowsShell !== undefined && get().capabilities.windowsShell)
     patch.windowsShell = result.windowsShell;
+  if (result.tokenCompression !== undefined) patch.tokenCompression = result.tokenCompression;
+  if (result.oneStream !== undefined) patch.oneStream = result.oneStream;
+  if (result.traceEnabled !== undefined) patch.traceEnabled = result.traceEnabled;
+  if (result.projectTrusted !== undefined) patch.projectTrusted = result.projectTrusted;
+  if (result.search !== undefined) patch.search = result.search;
+  if (result.showThinking !== undefined) patch.showThinking = result.showThinking;
+  if (result.draftReplies !== undefined) patch.draftReplies = result.draftReplies;
+  if (result.remoteAutoShare !== undefined) patch.remoteAutoShare = result.remoteAutoShare;
   if (result.favorites !== undefined) patch.favorites = result.favorites;
   if (result.recentModels !== undefined) patch.recentModels = result.recentModels;
   if (result.roles !== undefined) patch.roles = result.roles;

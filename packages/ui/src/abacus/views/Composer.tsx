@@ -31,11 +31,13 @@ import {
 } from "@/components/ui/dropdown-menu.js";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip.js";
 import { useAbacus } from "../context.js";
+import { formatCodeContextPrompt, useCodeContext } from "../codeContext.js";
 import { enterAction, insertLine } from "../composerKeys.js";
 import { splitRef } from "../models.js";
 import type { Attachment } from "../attachments.js";
 import type { AgentMode, ReasoningEffort } from "../protocol.js";
 import { AttachButton, AttachmentStrip } from "./Attachments.js";
+import { CodeContextStrip } from "./CodeContextStrip.js";
 import { CompletionList, useCompletion } from "./Completion.js";
 import { ContextBar } from "./ContextBar.js";
 import { GoalBar } from "./GoalBar.js";
@@ -61,11 +63,13 @@ export function Composer() {
     state.thread ? (state.attachments[state.thread.threadId] ?? NONE) : NONE,
   );
   const attach = useAbacus((state) => state.attach);
+  const codeContext = useCodeContext((state) => state.items);
+  const clearCodeContext = useCodeContext((state) => state.clearCodeContext);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const [dragging, setDragging] = useState(false);
   const running = Boolean(thread?.turnId);
   const blocked = (thread?.pending.length ?? 0) > 0;
-  const ready = Boolean(draft.trim()) || attachments.length > 0;
+  const ready = Boolean(draft.trim()) || attachments.length > 0 || codeContext.length > 0;
   const threadId = thread?.threadId ?? "";
   const completion = useCompletion(
     textarea,
@@ -83,7 +87,9 @@ export function Composer() {
 
   const submit = () => {
     if (!ready || blocked) return;
-    void send(draft);
+    const outbound = formatCodeContextPrompt(codeContext, draft);
+    if (codeContext.length > 0) clearCodeContext();
+    void send(outbound);
   };
 
   const take = (files: File[]) => {
@@ -156,6 +162,7 @@ export function Composer() {
           <TimersBar key={`timers-${thread.threadId}`} />
           <QueueBar />
           <CompletionList completion={completion} />
+          <CodeContextStrip items={codeContext} />
           {attachments.length > 0 ? <AttachmentStrip attachments={attachments} /> : null}
           <textarea
             ref={textarea}

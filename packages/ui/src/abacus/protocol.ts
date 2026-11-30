@@ -5,6 +5,8 @@
 // so a newer CLI never breaks an older window; it only goes unrendered.
 
 import type { SessionLive } from "./bridge.js";
+import type { ConfigValueResult, WindowsShell } from "./protocolConfig.js";
+export * from "./protocolConfig.js";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -174,13 +176,12 @@ export interface InitializeResult {
   maxSteps?: number;
   /** Characters of tool output kept before truncation (capability `agentLimits`). */
   toolOutputLimit?: number;
+  /** Timers the agent may have waiting at once. */
+  maxTimers?: number;
   /** What the bash tool runs commands through on Windows (capability `windowsShell`). */
   windowsShell?: WindowsShell;
   thread: ThreadSnapshot;
 }
-
-/** The shell behind abacus's bash tool on Windows; elsewhere it is always bash. */
-export type WindowsShell = "cmd" | "powershell";
 
 /** What fills the context, by kind (`thread/context/read`, CLI 0.7.7 and later). */
 export interface ContextUse {
@@ -229,60 +230,6 @@ export interface CompactionMarks {
   trim: number;
   idle: number | null;
   summary: number;
-}
-
-/** What the session runs, as `config/value/write` and the model methods answer. */
-export interface ConfigValueResult {
-  model: string;
-  /** Legacy alias for `model`. */
-  profile?: string;
-  favorites?: string[];
-  recentModels?: string[];
-  roles?: Record<string, string>;
-  mode: AgentMode;
-  reasoningEffort: ReasoningEffort | null;
-  contextWindow?: number | null;
-  compaction?: CompactionMarks;
-  needsSetup?: boolean;
-  idleCompaction?: boolean;
-  maxSteps?: number;
-  toolOutputLimit?: number;
-  windowsShell?: WindowsShell;
-}
-
-/** What `config/read` returns for model-first settings and choices. */
-export interface ConfigReadResult {
-  settings?: {
-    models?: Record<string, ModelOverrides>;
-    roles?: Record<string, string>;
-    favorites?: string[];
-    recent_models?: string[];
-  };
-  choices?: {
-    closed?: Record<string, (string | null)[]>;
-    open?: Record<string, string[]>;
-  };
-  model?: string;
-  favorites?: string[];
-  recentModels?: string[];
-  roles?: Record<string, string>;
-  reasoningEffort?: ReasoningEffort | null;
-  contextWindow?: number | null;
-}
-
-export type WritableConfigKey =
-  | "model"
-  | "reasoning_effort"
-  | "mode"
-  | "idle_compaction"
-  | "max_steps"
-  | "tool_output_limit"
-  | "windows_shell";
-
-/** The agent's limits, as `max_steps` and `tool_output_limit` set them. */
-export interface AgentLimits {
-  maxSteps: number;
-  toolOutputLimit: number;
 }
 
 /** What `command/run` answers: what to show, and the turn `/goal` started. */

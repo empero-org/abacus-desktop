@@ -36,6 +36,7 @@ export function Conversation() {
   const threadId = useAbacus((state) => state.thread?.threadId);
   const working = useAbacus((state) => isWorking(state.thread));
   const turnId = useAbacus((state) => state.thread?.turnId ?? null);
+  const turnStartedAt = useAbacus((state) => state.thread?.turnStartedAt ?? null);
   const lastTurnStatus = useAbacus((state) => state.thread?.lastTurnStatus ?? null);
   const capabilities = useAbacus((state) => state.capabilities);
   const [windowState, setWindowState] = useState<{ threadId: string | undefined; limit: number }>({
@@ -106,7 +107,7 @@ export function Conversation() {
           ),
         )}
         {working && !streamingText && !runningTool ? (
-          <WorkingLine key={turnId} turnId={turnId} />
+          <WorkingLine key={`${threadId}:${turnId}`} startedAt={turnStartedAt} />
         ) : null}
         {!turnId && lastTurnStatus && lastTurnStatus !== "completed" ? (
           <TurnEnd status={lastTurnStatus} />
@@ -195,21 +196,15 @@ function StepGroup({
   );
 }
 
-/** When each turn started, so the timer survives the line unmounting between items. */
-const turnStarts = new Map<string, number>();
-
-function WorkingLine({ turnId }: { turnId: string | null }) {
-  const [startedAt] = useState(() => {
-    if (!turnId) return Date.now();
-    if (!turnStarts.has(turnId)) turnStarts.set(turnId, Date.now());
-    return turnStarts.get(turnId)!;
-  });
+function WorkingLine({ startedAt }: { startedAt: number | null }) {
+  const [fallbackStart] = useState(() => Date.now());
+  const origin = startedAt ?? fallbackStart;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
+  const seconds = Math.max(0, Math.floor((now - origin) / 1000));
 
   return (
     <div className="flex items-center gap-2 text-ui-base">

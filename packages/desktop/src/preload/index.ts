@@ -102,6 +102,16 @@ const bridge: AbacusBridge = {
     url: (path) => `abacus-file://local/${encodeURIComponent(path)}`,
   },
 
+  editor: {
+    listDir: (workspace, relDir) => ipcRenderer.invoke("editor:listDir", workspace, relDir),
+    readFile: (workspace, relPath) => ipcRenderer.invoke("editor:readFile", workspace, relPath),
+    writeFile: (workspace, relPath, content) =>
+      ipcRenderer.invoke("editor:writeFile", workspace, relPath, content),
+    createFile: (workspace, relPath) => ipcRenderer.invoke("editor:createFile", workspace, relPath),
+    createDir: (workspace, relPath) => ipcRenderer.invoke("editor:createDir", workspace, relPath),
+    listFiles: (workspace) => ipcRenderer.invoke("editor:listFiles", workspace),
+  },
+
   // Electron no longer puts the path on File; only the preload can ask for it.
   pathForFile: (file) => webUtils.getPathForFile(file) || null,
 
