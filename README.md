@@ -1,80 +1,55 @@
 <p align="center">
-  <img src="packages/desktop/build/icon.png" alt="Abacus" width="128" />
+  <img src="assets/abacus-desktop-card.svg" alt="Abacus Desktop: the coding agent, in a window" width="840" />
 </p>
 
-# Abacus Desktop
+<p align="center">
+  <a href="https://github.com/empero-org/abacus-desktop/releases/latest"><img src="https://img.shields.io/github/v/release/empero-org/abacus-desktop?label=release&color=7b3fe4" alt="Latest release" /></a>
+  <a href="https://github.com/empero-org/abacus-desktop/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/empero-org/abacus-desktop/ci.yml?branch=main&label=CI" alt="CI status" /></a>
+  <a href="https://github.com/empero-org/abacus-desktop/releases"><img src="https://img.shields.io/github/downloads/empero-org/abacus-desktop/total?label=downloads&color=7b3fe4" alt="Downloads" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-7b3fe4" alt="License: Apache 2.0" /></a>
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-7b3fe4" alt="macOS, Linux and Windows" />
+</p>
 
-A desktop app for [abacus](https://github.com/empero-org/abacus), the coding
-agent. It drives the abacus CLI you already have, in a window: your projects
-and their sessions in a sidebar, a conversation that streams the agent's
-reasoning, tool calls and answers, approvals and questions where you can see
-them, the changes a turn made, and a terminal.
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#what-you-get">What you get</a> ·
+  <a href="#development">Development</a> ·
+  <a href="https://github.com/empero-org/abacus">Abacus for the terminal</a>
+</p>
 
-The agent itself is the CLI. The app runs `abacus app-server` for the project
-you open and talks to it over JSON-RPC, so everything the agent does (models,
-providers, tools, skills, plugins, sessions, Abacus Sync) is the CLI's, and a
-change made in the app is the change the terminal UI would make.
+Abacus Desktop puts [Abacus](https://github.com/empero-org/abacus), the coding
+agent, in a window. Your projects and conversations are on the left, the agent's
+work is in the middle, and the editor, browser and terminal are a click away when
+you want to look closer.
 
-## Features
-
-- **Projects and sessions.** Every project you have used abacus in, with its
-  sessions, including sessions synced from your other devices with Abacus Sync.
-  The projects worked in last come first, each with its latest sessions in
-  view. Pin a project to keep it at the top of the list, or a session to keep
-  it above everything else. Open one to continue it, or start a new thread.
-- **The conversation.** Streaming answers in markdown with highlighted code,
-  math and diagrams; reasoning you can fold away; each tool call as one line
-  you can open.
-- **The composer.** `/` completes commands, skills and plugin commands, `@`
-  completes files in the project. Paste, drop or attach images and text files.
-  What you send while the agent works waits in a stack above the box and goes
-  when the turn ends; Steer hands a message to the agent mid-turn, and Send now
-  stops the turn and sends it. Esc stops the agent.
-- **Profiles and providers.** Switch profiles from the composer. Add providers
-  in Settings (any OpenAI-compatible or Anthropic API, with its key, headers
-  and body fields) and make profiles from the models they serve. On first run
-  the window connects a provider and picks a model with you.
-- **Auto and YOLO.** In Auto, a reviewer model checks anything beyond edits in
-  the project before it runs; when it cannot decide, the action waits for you
-  above the composer, as does any question the agent asks. YOLO runs
-  everything.
-- **Changes.** The diff of the working tree after a turn.
-- **Terminal.** Shells in the project, in tabs, under the conversation
-  (Ctrl+`).
-- **Browser.** A browser pane beside the conversation, with tabs and an
-  address bar, that finds your dev server. abacus can use it too: open pages,
-  read them, click, type and take screenshots while you watch, with clicks and
-  typing checked like any other action. Pages run in their own session, apart
-  from the app.
-- **Background tasks.** The subagents abacus started, what each is doing, and
-  its transcript, in a panel you can expand or stop them from.
-- **Idle compaction.** A long thread left idle for a few minutes after a turn
-  is summarised while the provider still has it cached, so your next message
-  does not send the whole history again at full price; a divider in the
-  conversation says so, and a reopened thread shows one wherever its history
-  was summarised. Typing holds it off, and it never runs against a model
-  server on your machine or local network. Settings → Agent turns it off.
-- **Settings.** Theme, profile, reasoning effort, mode, profiles and
-  providers, and your sync status.
+It uses the same `abacus` you may already have in your terminal: the same models,
+the same settings, the same sessions. Start something in one and carry on in the
+other.
 
 ## Install
 
-The Abacus installer sets up the abacus CLI and, when you choose it, this app.
-On macOS and Linux:
+macOS and Linux:
 
 ```sh
 curl -fsSL https://abacus.empero.org/install.sh | sh -s -- --desktop
 ```
 
-On Windows, in PowerShell:
+Windows, in PowerShell:
 
 ```powershell
 $env:ABACUS_INSTALL="desktop"; irm https://abacus.empero.org/install.ps1 | iex
 ```
 
-`abacus update` updates both later. Or download the app from the
-[latest release](https://github.com/empero-org/abacus-desktop/releases/latest)
-and install the CLI with the same command, without `--desktop`:
+This installs the app and the CLI it runs on. `abacus update` keeps both up to
+date. The first time you open the app, it helps you connect a provider and pick a
+model.
+
+<details>
+<summary>Download it yourself</summary>
+
+Get the app from the
+[latest release](https://github.com/empero-org/abacus-desktop/releases/latest),
+and install the CLI with the command above, without `--desktop`.
 
 | System                 | File                                                       |
 | ---------------------- | ---------------------------------------------------------- |
@@ -86,35 +61,72 @@ and install the CLI with the same command, without `--desktop`:
 | Other Linux            | `Abacus-linux-x86_64.AppImage`, `Abacus-linux-x64.tar.gz`  |
 | Other Linux (arm64)    | `Abacus-linux-arm64.AppImage`, `Abacus-linux-arm64.tar.gz` |
 
-The app is not notarized or code-signed yet. The installer sets it up without
-warnings; a downloaded copy needs System Settings → Privacy & Security → Open
-Anyway the first time on macOS, and More info → Run anyway if SmartScreen
-stops it on Windows.
+The app is not code-signed or notarized yet, so a downloaded copy needs a nudge
+the first time: on macOS, System Settings → Privacy & Security → Open Anyway; on
+Windows, More info → Run anyway. The installer above takes care of this for you.
 
-The app needs the abacus CLI 0.7.1 or newer. It looks for `abacus` in
-`~/.local/bin`, `~/.cargo/bin`, the usual system locations and your `PATH`;
-`ABACUS_BIN` points it at a specific binary.
+</details>
+
+The app needs Abacus 0.7.1 or newer; rolling back past the last turn and goal
+audit need 0.8.6. It finds `abacus` in the usual places and on your `PATH`. Set
+`ABACUS_BIN` to use a specific one.
+
+## What you get
+
+**A conversation you can follow.** Answers stream in with highlighted code, maths
+and diagrams. Every step the agent takes is one line you can open. Send another
+message while it works and it waits its turn, or steers the work right away.
+
+**You stay in charge.** In Auto, a reviewer model checks anything beyond edits in
+your project; when it is unsure, the question comes to you, right above the
+message box. Stop ends the work at once, along with any command that is running.
+
+**An undo that works.** Each turn that changed files ends with a card: what
+changed, line by line. Put one file back, or go back to before any earlier turn.
+If you edited a file yourself in between, the app asks first and keeps your
+version.
+
+**Everything in one window.** A code editor with completions, a browser the agent
+can use while you watch, terminals in tabs, and the subagents it has running.
+
+**Your projects, wherever you are.** Pin the ones you use most. Sign in to Abacus
+Sync and sessions from your other machines appear here too.
+
+**It looks how you like.** Six palettes in dark and light, your choice of fonts
+and text size, and a wallpaper if you want one.
+
+**And a pet.** Turn it on in Settings and a small companion sits on your desktop,
+showing when Abacus is working, waiting for you, or done. Bead comes with the app.
+You can also import your own, or browse the ones people share on
+[codex-pets.net](https://codex-pets.net), a community site we do not run.
+
+## Privacy
+
+The app has no service of its own. It talks to the `abacus` on your machine, which
+talks to the model provider you chose. What Abacus itself sends, and how to turn
+it off, is in its [privacy guide](https://github.com/empero-org/abacus/blob/main/docs/privacy.md).
+Pages in the browser pane run in a session of their own, apart from the app.
 
 ## Development
 
-You need Node 24.14 or newer and pnpm 10 (`mise install` sets up both).
+You need Node 24.14 or newer and pnpm 10; `mise install` sets up both.
 
 ```sh
 pnpm install
 pnpm dev                    # the app with hot reload
 pnpm dev -- ~/my-project    # ...opened straight into a project
-pnpm typecheck
-pnpm test
-pnpm lint
+pnpm lint && pnpm typecheck && pnpm test
 pnpm package                # installers for this platform, in packages/desktop/dist
 ```
 
-The repository has two packages:
+| Package            | What it is                                                                        |
+| ------------------ | --------------------------------------------------------------------------------- |
+| `packages/desktop` | The Electron main process: one `abacus app-server` per window, terminals, browser |
+| `packages/ui`      | The window itself, in React. `src/abacus` is the app, `src/components` its parts  |
 
-- `packages/desktop`: the Electron main process (one `abacus app-server` per
-  window, the terminals, the browser) and the preload bridge.
-- `packages/ui`: the window itself, in React. `src/abacus` is the app;
-  `src/components` holds the UI primitives it is built from.
+Found a bug, or missing something? Open an
+[issue](https://github.com/empero-org/abacus-desktop/issues), or use the bug button
+at the bottom of the sidebar.
 
 ## License
 
