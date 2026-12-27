@@ -16,6 +16,10 @@ permissions:
 jobs:
   check:
     uses: ./.github/workflows/ci.yml
+    with:
+      # No Mac: they can take long to come free, and the two that build the
+      # installers run the tests themselves.
+      os: '["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest"]'
 
   package:
     strategy:
@@ -48,7 +52,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The other platforms are tested by the checks above.
       - run: pnpm test
-        if: matrix.os == 'macos-15-intel'
+        if: runner.os == 'macOS'
       - run: pnpm build
       - run: pnpm exec electron-builder --config electron-builder.yml ${{ matrix.args }}
         working-directory: packages/desktop
