@@ -54,6 +54,13 @@ export interface ParkedSession {
   thread: ThreadView;
 }
 
+/** What rolling back came to. */
+export type RollBack =
+  /** Nothing was touched: something else changed these files since. */
+  | { changed: string[] }
+  /** Done; `saved` is a checkpoint of what was written over, when it was forced. */
+  | { files: string[]; saved: string | null };
+
 export interface AbacusState {
   phase: Phase;
   appInfo: AppInfo | null;
@@ -87,7 +94,7 @@ export interface AbacusState {
   /** When true, Settings → Providers opens directly into the Add provider editor. */
   settingsAddProvider: boolean;
   /** Where settings should scroll to once open. */
-  settingsFocus: "updates" | null;
+  settingsFocus: "updates" | "pet" | null;
   /** Whether the unified Model Switcher modal is open. */
   modelSwitcherOpen: boolean;
   /** Optional provider filter when opening the Model Switcher (null = All). */
@@ -98,6 +105,8 @@ export interface AbacusState {
   needsSetup: boolean;
   /** Whether a long thread left idle is compacted; an abacus setting, not the thread's. */
   idleCompaction: boolean;
+  /** Whether a goal the agent calls complete is checked by another agent first (`agent.goal_audit`). */
+  goalAudit: boolean;
   /** How far one turn may go; null when the app server cannot change it. */
   agentLimits: AgentLimits | null;
   /** Timers the agent may have waiting at once (0 disables timers). */
@@ -175,6 +184,8 @@ export interface AbacusState {
   wake(): Promise<void>;
   /** Open settings at the Updates row. */
   showUpdates(): void;
+  /** Open settings at the desktop pet. */
+  showPetSettings(): void;
   checkUpdates(): Promise<void>;
   /** Send a report where the terminal's /feedback sends it; why it failed, or null when it went. */
   sendReport(report: Report): Promise<string | null>;
@@ -182,8 +193,16 @@ export interface AbacusState {
   showChanges(checkpoint: string | null): void;
   /** One turn's diff, by checkpoint, or the working tree's. */
   readDiff(checkpoint: string | null): Promise<string>;
-  /** Put back what a turn edited; whether it was. */
+  /** Put back what a turn edited; whether it was. For an app server without `checkpoints`. */
   undoEdits(checkpoint: string): Promise<boolean>;
+  /**
+   * Put files back to before the turn under `checkpoint`: everything edited
+   * since, or `file` alone. Null when it could not be. Needs `checkpoints`.
+   */
+  rollBack(
+    checkpoint: string,
+    options?: { file?: string; force?: boolean },
+  ): Promise<RollBack | null>;
   /** Take back a timer the agent set to wake itself, or all of them; whether any went. */
   cancelTimer(id: number | "all"): Promise<boolean>;
 

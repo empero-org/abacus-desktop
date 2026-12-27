@@ -27,6 +27,7 @@ export const DEFAULT_SEARCH_SETTINGS: SearchSettings = {
 /** Default values for config-backed store fields before `config/read` resolves. */
 export const INITIAL_CONFIG_STATE = {
   idleCompaction: true,
+  goalAudit: false,
   agentLimits: null as AgentLimits | null,
   maxTimers: 16,
   windowsShell: null as WindowsShell | null,
@@ -54,6 +55,7 @@ export interface ConfigValueResult {
   compaction?: CompactionMarks;
   needsSetup?: boolean;
   idleCompaction?: boolean;
+  goalAudit?: boolean;
   maxSteps?: number;
   toolOutputLimit?: number;
   maxTimers?: number;
@@ -80,6 +82,7 @@ export interface ConfigReadResult {
       tool_output_limit?: number;
       max_timers?: number;
       idle_compaction?: boolean;
+      goal_audit?: boolean;
       token_compression?: boolean;
       one_stream?: boolean;
       windows_shell?: WindowsShell;
@@ -114,6 +117,7 @@ export type WritableConfigKey =
   | "reasoning_effort"
   | "mode"
   | "idle_compaction"
+  | "goal_audit"
   | "max_steps"
   | "tool_output_limit"
   | "max_timers"

@@ -6,31 +6,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BotIcon,
-  MonitorIcon,
-  MoonIcon,
   PlugIcon,
   RefreshCwIcon,
   SearchIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
-  SunIcon,
   XIcon,
 } from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
 import { useAbacus } from "../context.js";
 import type { SettingsTab } from "../state.js";
 import { AgentTab } from "./AgentSettings.js";
+import { Appearance } from "./AppearanceSettings.js";
 import { ModelTab } from "./ModelSettings.js";
+import { PetSettings } from "./PetSettings.js";
 import { ProviderList } from "./Providers.js";
 import { SearchTab } from "./SearchSettings.js";
 import { Row, Section, Segmented, TOGGLE } from "./SettingsParts.js";
 import { Updates } from "./Updates.js";
-import { chooseColorScheme, useColorSchemeChoice, type ColorScheme } from "../useColorScheme.js";
-import {
-  chooseContentWidth,
-  useContentWidthChoice,
-  type ContentWidth,
-} from "../useContentWidth.js";
 
 const TABS: { value: SettingsTab; label: string; icon: typeof SparklesIcon }[] = [
   { value: "model", label: "Model", icon: SparklesIcon },
@@ -47,7 +40,8 @@ export function Settings() {
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setView("chat");
+      // A dialog over the settings takes its own Escape.
+      if (event.key === "Escape" && !event.defaultPrevented) setView("chat");
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
@@ -101,6 +95,7 @@ export function Settings() {
           {tab === "general" ? (
             <>
               <Appearance />
+              <PetSettings />
               <SyncAndSharing />
               <About />
             </>
@@ -126,61 +121,6 @@ function ProvidersTab() {
       hint="API connections abacus talks to. Models are discovered automatically and addressed as provider/model."
     >
       <ProviderList />
-    </Section>
-  );
-}
-
-const SCHEMES: { value: ColorScheme; label: string; icon: typeof SunIcon }[] = [
-  { value: "dark", label: "Dark", icon: MoonIcon },
-  { value: "light", label: "Light", icon: SunIcon },
-  { value: "system", label: "System", icon: MonitorIcon },
-];
-
-const WIDTHS: { value: ContentWidth; label: string }[] = [
-  { value: "default", label: "Default" },
-  { value: "wide", label: "Wide" },
-  { value: "wider", label: "Wider" },
-  { value: "full", label: "Full" },
-];
-
-function Appearance() {
-  const scheme = useColorSchemeChoice();
-  const width = useContentWidthChoice();
-  const ready = useAbacus((state) => state.phase === "ready");
-  const showThinking = useAbacus((state) => state.showThinking);
-  const draftReplies = useAbacus((state) => state.draftReplies);
-  const writeConfigValue = useAbacus((state) => state.writeConfigValue);
-
-  return (
-    <Section title="Appearance">
-      <Row label="Theme">
-        <Segmented value={scheme} options={SCHEMES} onChange={chooseColorScheme} />
-      </Row>
-      <Row label="Content width" hint="How wide the conversation and composer grow.">
-        <Segmented value={width} options={WIDTHS} onChange={chooseContentWidth} />
-      </Row>
-      <Row
-        label="Show thinking"
-        hint="Display the model's reasoning blocks in the transcript when the provider streams them."
-      >
-        <Segmented
-          value={showThinking ? "on" : "off"}
-          options={TOGGLE}
-          disabled={!ready}
-          onChange={(value) => void writeConfigValue("show_thinking", value === "on")}
-        />
-      </Row>
-      <Row
-        label="Draft next message"
-        hint="Suggest a likely follow-up in the empty composer after a turn finishes."
-      >
-        <Segmented
-          value={draftReplies ? "on" : "off"}
-          options={TOGGLE}
-          disabled={!ready}
-          onChange={(value) => void writeConfigValue("draft_replies", value === "on")}
-        />
-      </Row>
     </Section>
   );
 }

@@ -19,7 +19,6 @@ import { RunCommand, type RunRequest } from "../runCommand.js";
 import { nextEffort } from "../windowCommands.js";
 import { BrowserPane, useBrowserPane } from "./BrowserPane.js";
 import { ChangesPane } from "./ChangesPane.js";
-import { CodePane } from "./CodePane.js";
 import { Composer } from "./Composer.js";
 import { Conversation } from "./Conversation.js";
 import { Crashed } from "./Crashed.js";
@@ -43,7 +42,7 @@ import { Settings } from "./Settings.js";
 import { Setup } from "./Setup.js";
 import { Sidebar } from "./Sidebar.js";
 import { TasksPanel, useTasksPanel } from "./TasksPanel.js";
-import { TerminalPane } from "./TerminalPane.js";
+import { CodePane, TerminalPane } from "./lazyPanes.js";
 import { TopBar } from "./TopBar.js";
 
 export function Workspace() {

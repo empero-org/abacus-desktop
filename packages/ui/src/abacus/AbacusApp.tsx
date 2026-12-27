@@ -4,11 +4,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip.js";
 import { AbacusStoreProvider, useAbacus } from "./context.js";
+import { useAppliedAppearance } from "./appearance.js";
 import { createAbacusStore } from "./store.js";
 import { useColorScheme } from "./useColorScheme.js";
 import { useContentWidth } from "./useContentWidth.js";
+import { useWindowChrome } from "./useWindowChrome.js";
 import { Notices } from "./views/Notices.js";
+import { Wallpaper } from "./views/Wallpaper.js";
 import { Welcome } from "./views/Welcome.js";
+import { warmPanes } from "./views/lazyPanes.js";
 import { Workspace } from "./views/Workspace.js";
 import { BrandMark } from "./views/BrandMark.js";
 
@@ -17,11 +21,14 @@ export function AbacusApp() {
   const store = useMemo(() => (bridge ? createAbacusStore(bridge) : null), [bridge]);
   useColorScheme();
   useContentWidth();
+  useAppliedAppearance();
+  useWindowChrome();
 
   if (!store) return <NoBridge />;
   return (
     <TooltipProvider delayDuration={300}>
       <AbacusStoreProvider store={store}>
+        <Wallpaper />
         <Screens />
         <Notices />
       </AbacusStoreProvider>
@@ -36,6 +43,7 @@ function Screens() {
 
   // A file dropped anywhere but the composer is ignored, rather than Chromium
   // trying to open it in place of the app.
+  useEffect(warmPanes, []);
   useEffect(() => {
     const ignore = (event: DragEvent) => event.preventDefault();
     window.addEventListener("dragover", ignore);
@@ -66,6 +74,9 @@ function Screens() {
       document.removeEventListener("visibilitychange", back);
     };
   }, [wake]);
+
+  const showPetSettings = useAbacus((state) => state.showPetSettings);
+  useEffect(() => window.abacus?.pets?.onSettings(showPetSettings), [showPetSettings]);
 
   const cliReady = useAbacus((state) => state.cli?.state === "ready");
   if (bootError) return <Splash detail={bootError} />;

@@ -1,4 +1,4 @@
-// The terminal pane's colours: the abacus palette, light and dark.
+// The terminal pane's colours: the chosen palette, light and dark.
 
 import type { ITheme } from "@xterm/xterm";
 
@@ -40,17 +40,24 @@ const LIGHT_ANSI = {
   brightWhite: "#453e51",
 };
 
-/** The abacus palette, read from the live tokens so it matches the scheme on screen. */
+/** The chosen code font, for a terminal, which takes no CSS variables. */
+export function codeFontFamily(): string {
+  return getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim();
+}
+
+/** Read from the live tokens, so it matches the palette and scheme on screen. */
 export function terminalTheme(): ITheme {
   const style = getComputedStyle(document.documentElement);
   const token = (name: string) => style.getPropertyValue(name).trim();
   const dark = document.documentElement.classList.contains("dark");
+  const brand = token("--color-brand");
   return {
     background: token("--color-terminal-bg"),
     foreground: token("--color-terminal-fg"),
-    cursor: token("--color-brand"),
+    cursor: brand,
     cursorAccent: token("--color-terminal-bg"),
-    selectionBackground: dark ? "rgba(182, 107, 255, 0.32)" : "rgba(123, 63, 228, 0.22)",
+    // The brand as #rrggbb, seen through: 32% on dark, 22% on light.
+    selectionBackground: `${brand}${dark ? "52" : "38"}`,
     ...(dark ? DARK_ANSI : LIGHT_ANSI),
   };
 }

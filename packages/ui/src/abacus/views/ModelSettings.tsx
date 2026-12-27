@@ -37,6 +37,7 @@ export function ModelTab() {
   const modelOverrides = useAbacus((state) => state.modelOverrides);
   const running = Boolean(thread?.turnId);
   const midTurn = useAbacus((state) => Boolean(state.capabilities.settingsMidTurn));
+  const capabilities = useAbacus((state) => state.capabilities);
 
   const [pickingRole, setPickingRole] = useState<string | null>(null);
 
@@ -123,7 +124,7 @@ export function ModelTab() {
         title="Background roles"
         hint="Global across models — switching your main conversation model never drops your fast auxiliary or safety reviewer model."
       >
-        {ROLES.map((role) => {
+        {ROLES.filter((role) => !role.capability || capabilities[role.capability]).map((role) => {
           const assigned = roles[role.id] ?? "";
           return (
             <ModelRow

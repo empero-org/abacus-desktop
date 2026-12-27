@@ -172,6 +172,8 @@ export interface InitializeResult {
   capabilities: Record<string, boolean>;
   /** Whether a long thread left idle is compacted (capability `idleCompaction`). */
   idleCompaction?: boolean;
+  /** Whether a finished goal is checked by another agent (capability `goalAudit`). */
+  goalAudit?: boolean;
   /** Model round trips one turn may take (capability `agentLimits`). */
   maxSteps?: number;
   /** Characters of tool output kept before truncation (capability `agentLimits`). */

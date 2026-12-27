@@ -5,6 +5,7 @@
 // the app's top bar reaches the window edge on every platform.
 
 import { BrowserWindow, dialog, shell } from "electron";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { editWithRightClick } from "./editMenu.js";
 
@@ -19,13 +20,65 @@ export const TITLE_BAR_HEIGHT = 44;
  */
 export const SHOW_ANYWAY_MS = 5_000;
 
-const BACKGROUND = "#0e0b14";
+/** What a window is drawn in before its page has said. */
+export interface WindowColors {
+  background: string;
+  symbols: string;
+}
+
+const DEFAULT_COLORS: WindowColors = { background: "#0e0b14", symbols: "#bcb5c9" };
+
+const isColor = (value: unknown): value is string =>
+  typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+
+/** Colours a page or a file gave, as the window may use them; null when they are not colours. */
+export function windowColors(value: unknown): WindowColors | null {
+  const { background, symbols } = (value ?? {}) as Record<string, unknown>;
+  return isColor(background) && isColor(symbols) ? { background, symbols } : null;
+}
+
+/** The last colours a window took, so the next one opens in them rather than flashing dark. */
+export function readWindowColors(file: string): WindowColors {
+  try {
+    return windowColors(JSON.parse(readFileSync(file, "utf8"))) ?? DEFAULT_COLORS;
+  } catch {
+    return DEFAULT_COLORS;
+  }
+}
+
+/** Draw `window`'s caption buttons and backdrop in its page's colours, and keep them in `file`. */
+export function paintWindow(window: BrowserWindow, value: unknown, file: string): void {
+  const colors = windowColors(value);
+  if (!colors || window.isDestroyed()) return;
+  window.setBackgroundColor(colors.background);
+  if (process.platform !== "darwin") {
+    const clear = (value as { clear?: unknown }).clear === true;
+    try {
+      window.setTitleBarOverlay({
+        color: clear ? "#00000000" : colors.background,
+        symbolColor: colors.symbols,
+        height: TITLE_BAR_HEIGHT,
+      });
+    } catch {
+      // A window without caption buttons of ours has none to colour.
+    }
+  }
+  const kept = readWindowColors(file);
+  if (kept.background === colors.background && kept.symbols === colors.symbols) return;
+  try {
+    writeFileSync(file, JSON.stringify(colors));
+  } catch {
+    // The next window opens in the older colours, and is repainted.
+  }
+}
 
 export function createWindow(options: {
   preload: string;
   devServerUrl?: string;
   rendererHtml: string;
+  colors?: WindowColors;
 }): BrowserWindow {
+  const colors = options.colors ?? DEFAULT_COLORS;
   const mac = process.platform === "darwin";
   const window = new BrowserWindow({
     width: 1360,
@@ -33,13 +86,13 @@ export function createWindow(options: {
     minWidth: 880,
     minHeight: 560,
     show: false,
-    backgroundColor: BACKGROUND,
+    backgroundColor: colors.background,
     title: "Abacus",
     titleBarStyle: mac ? "hiddenInset" : "hidden",
     trafficLightPosition: mac ? { x: 16, y: 15 } : undefined,
     titleBarOverlay: mac
       ? undefined
-      : { color: BACKGROUND, symbolColor: "#bcb5c9", height: TITLE_BAR_HEIGHT },
+      : { color: colors.background, symbolColor: colors.symbols, height: TITLE_BAR_HEIGHT },
     webPreferences: {
       preload: options.preload,
       contextIsolation: true,

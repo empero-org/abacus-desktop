@@ -1,4 +1,5 @@
 // Transient notices in the corner: errors from actions, warnings from the agent.
+// The top one, under the title bar: the bottom has the composer and its Send.
 
 import { useEffect } from "react";
 import { XIcon } from "lucide-react";
@@ -12,7 +13,7 @@ export function Notices() {
   const notices = useAbacus((state) => state.notices);
   return (
     <div
-      className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2"
+      className="pointer-events-none fixed top-14 right-4 z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2"
       role="status"
       aria-live="polite"
     >

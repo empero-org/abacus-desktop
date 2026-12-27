@@ -45,6 +45,7 @@ export function serverLists(bridge: AbacusBridge, get: Get, set: Set) {
         const agent = cfg.settings?.agent;
         if (agent) {
           if (agent.idle_compaction !== undefined) patch.idleCompaction = agent.idle_compaction;
+          if (agent.goal_audit !== undefined) patch.goalAudit = agent.goal_audit;
           if (agent.max_steps !== undefined && agent.tool_output_limit !== undefined) {
             patch.agentLimits = {
               maxSteps: agent.max_steps,

@@ -1,6 +1,13 @@
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pageGone, pageNotLoaded, SHOW_ANYWAY_MS, showWhenDrawn } from "./window.js";
+import {
+  pageGone,
+  pageNotLoaded,
+  readWindowColors,
+  SHOW_ANYWAY_MS,
+  showWhenDrawn,
+  windowColors,
+} from "./window.js";
 
 function fakeWindow() {
   const events = new EventEmitter();
@@ -70,5 +77,16 @@ describe("a page that failed", () => {
     );
     expect(pageNotLoaded(-6, "ERR_FILE_NOT_FOUND", false)).toBeNull();
     expect(pageNotLoaded(-3, "ERR_ABORTED", true)).toBeNull();
+  });
+});
+
+describe("the window's own colours", () => {
+  it("are taken only when they are colours", () => {
+    const colors = { background: "#ffffff", symbols: "#1f1f1f" };
+    expect(windowColors({ ...colors, clear: true })).toEqual(colors);
+    for (const value of [null, 7, {}, { background: "red", symbols: "#000000" }]) {
+      expect(windowColors(value)).toBeNull();
+    }
+    expect(readWindowColors("/nowhere/window-colors.json").background).toBe("#0e0b14");
   });
 });

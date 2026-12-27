@@ -5,6 +5,8 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "ele
 import type {
   AbacusBridge,
   BrowserState,
+  PetShelf,
+  PetView,
   Pins,
   ServerMessage,
   SessionGroup,
@@ -94,6 +96,39 @@ const bridge: AbacusBridge = {
     },
   },
 
+  pets: {
+    shelf: () => ipcRenderer.invoke("pets:shelf"),
+    change: (settings) => ipcRenderer.invoke("pets:change", settings),
+    importPet: () => ipcRenderer.invoke("pets:import"),
+    removePet: (id) => ipcRenderer.invoke("pets:remove", id),
+    catalog: (page, search) => ipcRenderer.invoke("pets:catalog", page, search),
+    install: (id) => ipcRenderer.invoke("pets:install", id),
+    onShelf: (listener) => {
+      const handler = (_event: IpcRendererEvent, shelf: PetShelf) => listener(shelf);
+      ipcRenderer.on("pets:shelf", handler);
+      return () => ipcRenderer.removeListener("pets:shelf", handler);
+    },
+    onSettings: (listener) => {
+      const handler = () => listener();
+      ipcRenderer.on("pets:settings", handler);
+      return () => ipcRenderer.removeListener("pets:settings", handler);
+    },
+    view: () => ipcRenderer.invoke("pets:view"),
+    onView: (listener) => {
+      const handler = (_event: IpcRendererEvent, view: PetView) => listener(view);
+      ipcRenderer.on("pets:view", handler);
+      return () => ipcRenderer.removeListener("pets:view", handler);
+    },
+    onLook: (listener) => {
+      const handler = (_event: IpcRendererEvent, look: PetView["look"]) => listener(look);
+      ipcRenderer.on("pets:look", handler);
+      return () => ipcRenderer.removeListener("pets:look", handler);
+    },
+    drag: (held) => ipcRenderer.send("pets:drag", held),
+    openApp: () => ipcRenderer.send("pets:openApp"),
+    menu: () => ipcRenderer.send("pets:menu"),
+  },
+
   files: {
     info: (paths) => ipcRenderer.invoke("files:info", paths),
     text: (path) => ipcRenderer.invoke("files:text", path),
@@ -114,6 +149,8 @@ const bridge: AbacusBridge = {
 
   // Electron no longer puts the path on File; only the preload can ask for it.
   pathForFile: (file) => webUtils.getPathForFile(file) || null,
+
+  paintWindow: (colors) => ipcRenderer.send("window:paint", colors),
 
   openExternal: (url) => ipcRenderer.invoke("shell:openExternal", url),
   revealPath: (path) => ipcRenderer.invoke("shell:reveal", path),

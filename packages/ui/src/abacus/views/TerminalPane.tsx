@@ -20,8 +20,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { TerminalEvent } from "../bridge.js";
 import { speakKeyboardProtocol } from "../keyboardProtocol.js";
 import { commandTitle, typedCommand, type RunRequest } from "../runCommand.js";
+import { useAppearance } from "../appearance.js";
 import { useColorSchemeChoice } from "../useColorScheme.js";
-import { terminalTheme } from "./terminalTheme.js";
+import { codeFontFamily, terminalTheme } from "./terminalTheme.js";
 
 const HEIGHT_KEY = "abacus.terminal.height";
 const MIN_HEIGHT = 120;
@@ -244,6 +245,7 @@ export function TerminalView({
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
   const scheme = useColorSchemeChoice();
+  const { palette, codeFont } = useAppearance();
 
   useEffect(() => {
     const bridge = window.abacus;
@@ -251,7 +253,7 @@ export function TerminalView({
     if (!bridge || !element) return;
 
     const term = new Terminal({
-      fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+      fontFamily: codeFontFamily(),
       fontSize: 12.5,
       lineHeight: 1.25,
       cursorBlink: true,
@@ -392,14 +394,18 @@ export function TerminalView({
     });
   }, [visible]);
 
-  // The palette follows the app's light or dark scheme. A frame later: the
+  // The colours follow the app's scheme and palette. A frame later: the
   // root applies the scheme's class after this effect runs.
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      if (terminal.current) terminal.current.term.options.theme = terminalTheme();
+      if (!terminal.current) return;
+      const { term, fit } = terminal.current;
+      term.options.theme = terminalTheme();
+      term.options.fontFamily = codeFontFamily();
+      safeFit(fit);
     });
     return () => cancelAnimationFrame(frame);
-  }, [scheme]);
+  }, [scheme, palette, codeFont]);
 
   return (
     <div ref={host} className={cn("absolute inset-0 pt-1 pb-1 pl-3", !visible && "invisible")} />

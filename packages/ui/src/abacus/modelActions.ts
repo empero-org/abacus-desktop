@@ -49,6 +49,7 @@ export function applyConfigState(get: Get, set: Set, result: ConfigValueResult) 
   const patch: Partial<AbacusState> = {};
   if (result.needsSetup !== undefined) patch.needsSetup = result.needsSetup;
   if (result.idleCompaction !== undefined) patch.idleCompaction = result.idleCompaction;
+  if (result.goalAudit !== undefined) patch.goalAudit = result.goalAudit;
   const limits = limitsOf(result);
   if (limits) patch.agentLimits = limits;
   if (result.maxTimers !== undefined) patch.maxTimers = result.maxTimers;

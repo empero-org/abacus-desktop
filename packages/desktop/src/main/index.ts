@@ -10,7 +10,6 @@ import {
   session as electronSession,
   shell,
   webContents,
-  type IpcMainEvent,
   type IpcMainInvokeEvent,
   type WebContents,
 } from "electron";
@@ -23,6 +22,7 @@ import { workspaceFromArgv } from "./argv.js";
 import { cliSays, compareVersions, detectCli, resolveCli } from "./cli.js";
 import { listSessions, mergeProjects } from "./projects.js";
 import type { Browser } from "./browser.js";
+import { answerBrowserRequests } from "./browserRequests.js";
 import { BrowserWindows } from "./browserWindows.js";
 import { BROWSER_TOOLS, isBrowserTool, runBrowserTool } from "./browserTools.js";
 import { answerEditorRequests } from "./editor.js";
@@ -34,18 +34,29 @@ import {
   serveFiles,
 } from "./files.js";
 import { SessionGroups } from "./groups.js";
+import { PetMood } from "./petMood.js";
+import { PetWindow } from "./petWindow.js";
 import { SidebarPins } from "./pins.js";
 import { RecentWorkspaces } from "./recent.js";
 import { answerTerminalRequests, Terminals } from "./terminal.js";
 import { checkUpdates } from "./updates.js";
 import { zoomWithKeys } from "./zoom.js";
-import { createWindow, isExternalUrl, rendererPaths } from "./window.js";
+import {
+  createWindow,
+  isExternalUrl,
+  paintWindow,
+  readWindowColors,
+  rendererPaths,
+} from "./window.js";
 
 const OUT_DIR = join(__dirname, "..");
 const DEV_SERVER_URL = process.env.ABACUS_DESKTOP_DEV_URL;
 
+const mood = new PetMood((next) => pet?.setMood(next));
+
 const sessions = new Sessions({
   frame(contents, id, server, frame) {
+    mood.hear(id, frame);
     // The agent driving the browser, or showing the person files: answered
     // here, where the browser is.
     if (frame.kind === "request" && frame.method === "tool/call") {
@@ -65,40 +76,35 @@ const sessions = new Sessions({
     }
     send(contents, { ...frame, server: id });
   },
+  gone: (id) => mood.gone(id),
   exit: (contents, id, code, tail) => send(contents, { kind: "exit", code, tail, server: id }),
   log(line) {
     if (DEV_SERVER_URL) console.error(`[abacus] ${line}`);
   },
 });
+/** Load the same renderer into `window`, showing nothing but one part of it. */
+function loadPart(window: BrowserWindow, part: "browser" | "pet"): void {
+  if (DEV_SERVER_URL) void window.loadURL(`${DEV_SERVER_URL}#${part}`);
+  else void window.loadFile(rendererPaths(OUT_DIR).rendererHtml, { hash: part });
+}
+
 /** Each window's browser, made when first used, and the window it pops out into. */
-const browsers = new BrowserWindows(rendererPaths(OUT_DIR).preload, (window) => {
-  // The same renderer, showing nothing but the browser.
-  if (DEV_SERVER_URL) void window.loadURL(`${DEV_SERVER_URL}#browser`);
-  else void window.loadFile(rendererPaths(OUT_DIR).rendererHtml, { hash: "browser" });
-});
+const browsers = new BrowserWindows(rendererPaths(OUT_DIR).preload, (window) =>
+  loadPart(window, "browser"),
+);
 const browserFor = (contents: WebContents): Browser => browsers.for(contents);
+
+/** The app's own windows, without the pet's. */
+const appWindows = (): BrowserWindow[] =>
+  BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed() && !pet?.owns(window));
 
 /** Every window shows the same sidebar; the one that changed it already knows. */
 function tellOtherWindows(sender: WebContents, channel: string, value: unknown): void {
-  for (const window of BrowserWindow.getAllWindows()) {
+  for (const window of appWindows()) {
     if (window.webContents !== sender && !window.webContents.isDestroyed()) {
       window.webContents.send(channel, value);
     }
   }
-}
-
-/** Ports dev servers usually listen on; the first that answers is the app to preview. */
-const DEV_PORTS = [5173, 3000, 3001, 8080, 8000, 4321, 4200, 5000, 8888, 4173, 5174];
-
-async function detectDevServer(): Promise<string | null> {
-  const answers = await Promise.all(
-    DEV_PORTS.map((port) =>
-      fetch(`http://localhost:${port}/`, { signal: AbortSignal.timeout(600) })
-        .then(() => `http://localhost:${port}/`)
-        .catch(() => null),
-    ),
-  );
-  return answers.find(Boolean) ?? null;
 }
 
 /**
@@ -114,6 +120,8 @@ const windowWorkspaces = new Map<number, string>();
 let recent: RecentWorkspaces;
 let groups: SessionGroups;
 let pins: SidebarPins;
+/** The desktop pet; null until the app is ready. */
+let pet: PetWindow | null = null;
 let terminals: Promise<Terminals> | null = null;
 /** The terminal running `abacus update`, while one does: two installers at once would trip over each other. */
 let updateTerminal: number | null = null;
@@ -141,7 +149,11 @@ function closeTerminals(owner: number): void {
 }
 
 function openWindow(workspace?: string): BrowserWindow {
-  const window = createWindow({ ...rendererPaths(OUT_DIR), devServerUrl: DEV_SERVER_URL });
+  const window = createWindow({
+    ...rendererPaths(OUT_DIR),
+    devServerUrl: DEV_SERVER_URL,
+    colors: readWindowColors(windowColorsFile()),
+  });
   zoomWithKeys(window, join(app.getPath("userData"), "zoom.json"));
   const id = window.webContents.id;
   if (workspace) {
@@ -154,11 +166,25 @@ function openWindow(workspace?: string): BrowserWindow {
     browsers.closeFor(id);
     windowWorkspaces.delete(id);
     launchWorkspaces.delete(id);
+    // The pet keeps nobody waiting: the app ends with its last window.
+    if (appWindows().length === 0) pet?.close();
   });
+  void pet?.start();
   return window;
 }
 
+/** Bring the app forward, or open it again where it can be running without a window. */
+function showApp(petSettings: boolean): void {
+  const window = appWindows()[0] ?? openWindow();
+  if (window.isMinimized()) window.restore();
+  if (!window.isVisible()) window.show();
+  window.focus();
+  if (petSettings) window.webContents.send("pets:settings");
+}
+
 const launchWorkspaces = new Map<number, string>();
+
+const windowColorsFile = () => join(app.getPath("userData"), "window-colors.json");
 
 function send(contents: WebContents, message: ServerMessage): void {
   if (!contents.isDestroyed()) contents.send("abacus:message", message);
@@ -272,6 +298,11 @@ function registerIpc(): void {
     openWindow(typeof path === "string" ? path : undefined);
   });
 
+  ipcMain.on("window:paint", (event, colors: unknown) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (window) paintWindow(window, colors, windowColorsFile());
+  });
+
   ipcMain.handle("abacus:request", async (event, method: unknown, params: unknown, id: unknown) => {
     if (typeof method !== "string") throw new Error("method must be a string");
     const session = sessions.get(event.sender, typeof id === "number" ? id : undefined);
@@ -288,72 +319,14 @@ function registerIpc(): void {
     return result;
   });
 
-  ipcMain.handle("browser:state", (event) => browserFor(event.sender).state());
-  ipcMain.handle("browser:open", (event, url: unknown) =>
-    browserFor(event.sender).open(typeof url === "string" ? url : undefined),
-  );
-  ipcMain.handle("browser:detect", () => detectDevServer());
-  ipcMain.handle("browser:popout", (event) => browsers.popOut(event.sender));
-  ipcMain.handle("browser:dock", (event) => browsers.dock(event.sender));
-  const tabAction =
-    (act: (browser: Browser, id: number, ...rest: unknown[]) => void) =>
-    (event: IpcMainEvent, id: unknown, ...rest: unknown[]) => {
-      if (typeof id === "number") act(browserFor(event.sender), id, ...rest);
-    };
-  ipcMain.on(
-    "browser:navigate",
-    tabAction((browser, id, url) => browser.navigate(id, String(url ?? ""))),
-  );
-  ipcMain.on(
-    "browser:back",
-    tabAction((browser, id) => browser.back(id)),
-  );
-  ipcMain.on(
-    "browser:forward",
-    tabAction((browser, id) => browser.forward(id)),
-  );
-  ipcMain.on(
-    "browser:reload",
-    tabAction((browser, id) => browser.reload(id)),
-  );
-  ipcMain.on(
-    "browser:stop",
-    tabAction((browser, id) => browser.stop(id)),
-  );
-  ipcMain.on(
-    "browser:select",
-    tabAction((browser, id) => browser.select(id)),
-  );
-  ipcMain.on(
-    "browser:close",
-    tabAction((browser, id) => browser.close(id)),
-  );
-  ipcMain.on("browser:bounds", (event, bounds: unknown) => {
-    const rect = bounds as { x?: unknown; y?: unknown; width?: unknown; height?: unknown } | null;
-    const valid =
-      rect &&
-      [rect.x, rect.y, rect.width, rect.height].every(
-        (value) => typeof value === "number" && Number.isFinite(value),
-      );
-    // Only the window the pages are in places them: the app's pane, or the
-    // popped-out window, never both.
-    const browser = browserFor(event.sender);
-    if (!browser.hostedBy(event.sender)) return;
-    browser.setBounds(
-      valid
-        ? {
-            x: Math.round(rect.x as number),
-            y: Math.round(rect.y as number),
-            width: Math.max(0, Math.round(rect.width as number)),
-            height: Math.max(0, Math.round(rect.height as number)),
-          }
-        : null,
-    );
-  });
+  answerBrowserRequests(browsers);
   ipcMain.handle("abacus:respond", (event, id: unknown, result: unknown, server: unknown) => {
     if (typeof id !== "string" && typeof id !== "number")
       throw new Error("id must be a string or number");
-    sessions.get(event.sender, typeof server === "number" ? server : undefined).respond(id, result);
+    const which = typeof server === "number" ? server : undefined;
+    sessions.get(event.sender, which).respond(id, result);
+    const answering = sessions.idOf(event.sender, which);
+    if (answering !== null) mood.answered(answering, id);
   });
 
   // `run: "update"` runs `abacus update` in the terminal instead of a shell:
@@ -411,17 +384,9 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on("second-instance", (_event, argv, workingDirectory) => {
     const workspace = workspaceFromArgv(argv, workingDirectory, app.isPackaged);
-    const [window] = BrowserWindow.getAllWindows();
-    if (workspace) {
-      openWindow(workspace);
-    } else if (window) {
-      if (window.isMinimized()) window.restore();
-      // A window still waiting for its page to draw is shown now, not focused unseen.
-      if (!window.isVisible()) window.show();
-      window.focus();
-    } else {
-      openWindow();
-    }
+    if (workspace) openWindow(workspace);
+    // A window still waiting for its page to draw is shown now, not focused unseen.
+    else showApp(false);
   });
 
   void app
@@ -432,10 +397,17 @@ if (!app.requestSingleInstanceLock()) {
       pins = SidebarPins.in(app.getPath("userData"));
       chatsDir = join(app.getPath("userData"), "chats");
       serveFiles(electronSession.defaultSession);
+      pet = new PetWindow(
+        rendererPaths(OUT_DIR).preload,
+        (window) => loadPart(window, "pet"),
+        showApp,
+        appWindows,
+      );
       registerIpc();
+      pet.answerRequests();
       openWindow(workspaceFromArgv(process.argv, process.cwd(), app.isPackaged));
       app.on("activate", () => {
-        if (BrowserWindow.getAllWindows().length === 0) openWindow();
+        if (appWindows().length === 0) openWindow();
       });
     })
     .catch((error: unknown) => {

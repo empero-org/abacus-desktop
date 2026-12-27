@@ -12,9 +12,6 @@ import {
   type ReactNode,
 } from "react";
 import { PlayIcon } from "lucide-react";
-import { code } from "@streamdown/code";
-import { createMathPlugin } from "@streamdown/math";
-import { mermaid } from "@streamdown/mermaid";
 import {
   CodeBlock,
   CodeBlockCopyButton,
@@ -25,12 +22,11 @@ import {
 } from "streamdown";
 import type { Pluggable } from "unified";
 import { cn } from "@/components/lib/utils.js";
+import { useAppearance } from "../appearance.js";
 import { runnable, useRunCommand } from "../runCommand.js";
-
-// Math only between `$$`: a coding agent writes "$0 and $8/month" and "$HOME
-// or $PATH" far more often than `$x$`, and single dollars turned those into
-// formulas.
-const plugins = { code, math: createMathPlugin({ singleDollarTextMath: false }), mermaid };
+import { useDark } from "../useColorScheme.js";
+import { diagramOptions } from "./diagramOptions.js";
+import { useMarkdownPlugins } from "./markdownPlugins.js";
 
 // GFM's single-tilde strikethrough turns "~5 min to ~10 min" into struck text.
 // Only `~~text~~` strikes.
@@ -157,6 +153,8 @@ export const Markdown = memo(function Markdown({
   streaming?: boolean;
   className?: string;
 }) {
+  const plugins = useMarkdownPlugins(children);
+  const diagrams = diagramOptions(useAppearance().palette, useDark());
   const shikiTheme = useMemo(
     () => ["github-light", "github-dark-default"] as ["github-light", "github-dark-default"],
     [],
@@ -179,6 +177,7 @@ export const Markdown = memo(function Markdown({
       components={components}
       controls={controls}
       linkSafety={linkSafety}
+      mermaid={diagrams}
       shikiTheme={shikiTheme}
       animated={false}
       isAnimating={false}

@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button.js";
 import { useAbacus } from "../context.js";
-import { TerminalView } from "./TerminalPane.js";
+import { TerminalView } from "./lazyPanes.js";
 
 type UpdateState =
   | { kind: "idle"; checked: string | null }

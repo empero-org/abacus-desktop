@@ -319,7 +319,14 @@ export function parseTokens(text: string): number | "" | null {
 }
 
 /** Global background roles (`settings.roles`), independent of the active conversation model. */
-export const ROLES: { id: string; label: string; help: string; fallback: string }[] = [
+export const ROLES: {
+  id: string;
+  label: string;
+  help: string;
+  fallback: string;
+  /** What an app server that has the role says it can do. */
+  capability?: string;
+}[] = [
   {
     id: "aux",
     label: "Auxiliary model",
@@ -337,6 +344,13 @@ export const ROLES: { id: string; label: string; help: string; fallback: string 
     label: "Subagent model",
     help: "Delegated agents when no explicit model is requested.",
     fallback: "active model",
+  },
+  {
+    id: "audit",
+    label: "Goal auditor",
+    help: "Checks finished goals when Goal audit is on, under Agent. A model other than the one doing the work sees more.",
+    fallback: "subagent model",
+    capability: "goalAudit",
   },
   {
     id: "compaction",

@@ -28,6 +28,7 @@ import {
 import { cn } from "@/components/lib/utils.js";
 import { TooltipProvider } from "@/components/ui/tooltip.js";
 import type { BrowserState } from "../bridge.js";
+import { useAppliedAppearance } from "../appearance.js";
 import { useColorScheme } from "../useColorScheme.js";
 import { BrowserEmptyState, BrowserPoppedNotice, DockIconButton, hostOf } from "./DockChrome.js";
 
@@ -423,6 +424,7 @@ export function useBrowserPane() {
 /** A window of the browser's own (popped out): the pane, filling it. Closing it docks the browser. */
 export function BrowserApp() {
   useColorScheme();
+  useAppliedAppearance();
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex h-screen bg-panel">

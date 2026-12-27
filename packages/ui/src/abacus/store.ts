@@ -249,6 +249,7 @@ export function createAbacusStore(bridge: AbacusBridge) {
             capabilities: init.capabilities ?? {},
             needsSetup: init.needsSetup ?? false,
             idleCompaction: init.idleCompaction ?? true,
+            goalAudit: init.goalAudit ?? false,
             agentLimits: limitsOf(init),
             maxTimers: init.maxTimers ?? 16,
             // Only an abacus running on Windows has a shell to pick.

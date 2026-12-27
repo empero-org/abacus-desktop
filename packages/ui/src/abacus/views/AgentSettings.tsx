@@ -35,6 +35,8 @@ export function AgentTab() {
   const setMode = useAbacus((state) => state.setMode);
   const idleCompaction = useAbacus((state) => state.idleCompaction);
   const setIdleCompaction = useAbacus((state) => state.setIdleCompaction);
+  const goalAudit = useAbacus((state) => state.goalAudit);
+  const canAuditGoals = useAbacus((state) => Boolean(state.capabilities.goalAudit));
   const canIdleCompact = useAbacus((state) => Boolean(state.capabilities.idleCompaction));
   const limits = useAbacus((state) => state.agentLimits);
   const maxTimers = useAbacus((state) => state.maxTimers);
@@ -128,6 +130,18 @@ export function AgentTab() {
               value={idleCompaction ? "on" : "off"}
               options={TOGGLE}
               onChange={(value) => void setIdleCompaction(value === "on")}
+            />
+          </Row>
+        ) : null}
+        {canAuditGoals ? (
+          <Row
+            label="Goal audit"
+            hint="Before a goal counts as complete, a read-only agent that did not do the work checks it against your files and sends back what is missing. Costs a second agent's tokens; its model is under Model."
+          >
+            <Segmented
+              value={goalAudit ? "on" : "off"}
+              options={TOGGLE}
+              onChange={(value) => void writeConfigValue("goal_audit", value === "on")}
             />
           </Row>
         ) : null}

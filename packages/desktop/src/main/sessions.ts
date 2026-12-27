@@ -11,6 +11,8 @@ import { AppServer } from "./appServer.js";
 export interface SessionEvents {
   frame(contents: WebContents, id: number, server: AppServer, frame: ForwardedFrame): void;
   exit(contents: WebContents, id: number, code: number | null, tail: string): void;
+  /** A server is no more, whether it exited, was let go, or its window closed. */
+  gone(id: number): void;
   log(line: string): void;
 }
 
@@ -55,6 +57,7 @@ export class Sessions {
     server.on("exit", (code, tail) => {
       window.servers.delete(id);
       if (window.active === id) window.active = null;
+      this.events.gone(id);
       this.events.exit(contents, id, code, tail);
     });
     server.on("log", (line) => this.events.log(line));
@@ -82,6 +85,11 @@ export class Sessions {
     return server;
   }
 
+  /** The server that `get` would answer with; null when there is none. */
+  idOf(contents: WebContents, id?: number): number | null {
+    return id ?? this.#windows.get(contents.id)?.active ?? null;
+  }
+
   /** The workspace of the thread the window shows. */
   activeWorkspace(contents: WebContents): string | null {
     const window = this.#windows.get(contents.id);
@@ -97,6 +105,7 @@ export class Sessions {
     if (window.active === id) window.active = null;
     server.removeAllListeners();
     server.stop();
+    this.events.gone(id);
   }
 
   stopActive(contents: WebContents): void {
@@ -109,9 +118,10 @@ export class Sessions {
     const window = this.#windows.get(windowId);
     if (!window) return;
     this.#windows.delete(windowId);
-    for (const server of window.servers.values()) {
+    for (const [id, server] of window.servers) {
       server.removeAllListeners();
       server.stop();
+      this.events.gone(id);
     }
   }
 

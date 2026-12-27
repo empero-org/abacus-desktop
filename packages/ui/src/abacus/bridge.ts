@@ -89,6 +89,79 @@ export interface PinsBridge {
   onChange(listener: (pins: Pins) => void): () => void;
 }
 
+/** A pet that can sit on the desktop. */
+export interface Pet {
+  id: string;
+  name: string;
+  description: string;
+  /** Who made it, as its author signed it; null for one that does not say. */
+  author: string | null;
+  /** Where it comes from: the app, its pets folder, or Codex's. */
+  source: "builtin" | "abacus" | "codex";
+}
+
+export interface PetSettings {
+  shown: boolean;
+  /** The chosen pet's id. */
+  pet: string;
+  size: "small" | "medium" | "large";
+}
+
+/** The pets there are, and the settings; what the settings page shows. */
+export interface PetShelf extends PetSettings {
+  pets: Pet[];
+  /** The system decides where the pet sits and what covers it (Wayland). */
+  placedBySystem: boolean;
+}
+
+/** A pet in the online catalog (codex-pets.net). */
+export interface CatalogPet {
+  id: string;
+  name: string;
+  description: string;
+  author: string | null;
+  /** A still picture, as a data: URL; null when it did not load. */
+  picture: string | null;
+  installed: boolean;
+}
+
+/** What the pet's own window draws. */
+export interface PetView {
+  /** The sprite sheet as a data: URL; null for the built-in pet, whose sheet the renderer has. */
+  sheet: string | null;
+  name: string;
+  mood: "idle" | "working" | "waiting" | "done" | "failed";
+  /** Where the pointer is from the pet, for one that can look at it; null when it need not. */
+  look: { dx: number; dy: number } | null;
+  placedBySystem: boolean;
+}
+
+/** The desktop pet: a small window of its own that shows what abacus is doing. */
+export interface PetsBridge {
+  shelf(): Promise<PetShelf>;
+  change(settings: Partial<PetSettings>): Promise<PetShelf>;
+  /** Pick a folder with a `pet.json` and its sprite sheet; the shelf as it was when cancelled. */
+  importPet(): Promise<PetShelf>;
+  removePet(id: string): Promise<PetShelf>;
+  /** A page of the online catalog. Nothing is fetched until this is called. */
+  catalog(page: number, search: string): Promise<{ pets: CatalogPet[]; pages: number }>;
+  install(id: string): Promise<PetShelf>;
+  onShelf(listener: (shelf: PetShelf) => void): () => void;
+  /** The pet's own menu asked for its settings. */
+  onSettings(listener: () => void): () => void;
+
+  /** For the pet's own window. */
+  view(): Promise<PetView>;
+  onView(listener: (view: PetView) => void): () => void;
+  /** The pointer moved, for an idle pet that can look at it. */
+  onLook(listener: (look: PetView["look"]) => void): () => void;
+  /** The pet is held and follows the pointer until it is let go. */
+  drag(held: boolean): void;
+  /** Bring the app forward. */
+  openApp(): void;
+  menu(): void;
+}
+
 /** An entry in a workspace folder, for the code editor's file browser. */
 export interface EditorDirEntry {
   name: string;
@@ -279,9 +352,17 @@ export interface AbacusBridge {
   pins: PinsBridge;
   files: FilesBridge;
   editor: EditorBridge;
+  pets?: PetsBridge;
 
   /** Where a dropped or picked file lives on disk; null for one with no path (pasted from a browser). */
   pathForFile(file: File): string | null;
+
+  /**
+   * The window's own colours, for what the system draws of it: the caption
+   * buttons, and the first moment before the page shows. `clear` lets a
+   * wallpaper show under the caption buttons.
+   */
+  paintWindow?(colors: { background: string; symbols: string; clear: boolean }): void;
 
   openExternal(url: string): Promise<void>;
   revealPath(path: string): Promise<void>;

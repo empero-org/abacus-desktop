@@ -203,6 +203,18 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* The picture lies behind the page, over the window's own colour. */
+  html[data-wallpaper] :is(body, #root) {
+    background: transparent;
+  }
+
+  /* The desktop pet's window shows the pet and nothing behind it. */
+  html.pet-window,
+  html.pet-window :is(body, #root) {
+    background: transparent;
+    user-select: none;
+  }
+
   ::selection {
     background: color-mix(in oklab, var(--color-brand) 35%, transparent);
   }
@@ -261,4 +273,19 @@
 
 .abacus-glow {
   background-image: radial-gradient(60rem 30rem at 85% -10%, var(--abacus-glow), transparent 70%);
+}
+
+/* A diagram's zoom buttons, in the conversation: one row that shows with the
+   pointer there. Stacked and always on, they cover a small diagram. */
+[data-streamdown="mermaid-block"] [data-streamdown="mermaid"] .absolute.z-10 {
+  flex-direction: row;
+  right: 0.5rem;
+  left: auto;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+[data-streamdown="mermaid-block"]:is(:hover, :focus-within)
+  [data-streamdown="mermaid"]
+  .absolute.z-10 {
+  opacity: 1;
 }

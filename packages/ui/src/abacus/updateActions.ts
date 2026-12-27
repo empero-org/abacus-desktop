@@ -24,7 +24,7 @@ export function updateActions(
   get: Get,
   set: Set,
   errorMessage: (error: unknown) => string,
-): Pick<AbacusState, "checkUpdates" | "showUpdates" | "sendReport"> {
+): Pick<AbacusState, "checkUpdates" | "showUpdates" | "showPetSettings" | "sendReport"> {
   return {
     async checkUpdates() {
       try {
@@ -32,6 +32,10 @@ export function updateActions(
       } catch {
         // Offline, or an older main process: no button, no complaint.
       }
+    },
+
+    showPetSettings() {
+      set({ view: "settings", settingsTab: "general", settingsFocus: "pet" });
     },
 
     showUpdates() {

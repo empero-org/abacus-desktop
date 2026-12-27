@@ -1,7 +1,7 @@
 // Dark by default, light on request, or follow the system. The choice lives in
 // localStorage: it is a per-machine preference, not something a session owns.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 export type ColorScheme = "dark" | "light" | "system";
 
@@ -34,6 +34,21 @@ export function useColorSchemeChoice(): ColorScheme {
     return () => window.removeEventListener(EVENT, sync);
   }, []);
   return scheme;
+}
+
+const systemDark = () => matchMedia("(prefers-color-scheme: dark)");
+
+function followSystem(changed: () => void): () => void {
+  const query = systemDark();
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+}
+
+/** Whether the app shows dark, for what is coloured by code rather than CSS. */
+export function useDark(): boolean {
+  const scheme = useColorSchemeChoice();
+  const system = useSyncExternalStore(followSystem, () => systemDark().matches);
+  return scheme === "system" ? system : scheme === "dark";
 }
 
 export function chooseColorScheme(next: ColorScheme) {
