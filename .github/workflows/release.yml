@@ -9,9 +9,14 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
+# Checks and installers run side by side, and nothing is published unless all
+# of them pass.
 jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
   package:
     strategy:
       fail-fast: false
@@ -37,9 +42,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.14.0
-          cache: pnpm
+          # CI has no Intel Mac, so there is no cache of main's to read there,
+          # and one saved from a tag could be read by nothing.
+          cache: ${{ matrix.os != 'macos-15-intel' && 'pnpm' || '' }}
       - run: pnpm install --frozen-lockfile
+      # The other platforms are tested by the checks above.
       - run: pnpm test
+        if: matrix.os == 'macos-15-intel'
       - run: pnpm build
       - run: pnpm exec electron-builder --config electron-builder.yml ${{ matrix.args }}
         working-directory: packages/desktop
@@ -63,8 +72,10 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: package
+    needs: [check, package]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:

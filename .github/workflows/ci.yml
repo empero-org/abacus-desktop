@@ -1,8 +1,14 @@
 name: CI
 
 on:
+  # Not on tags: the release runs these checks itself, by calling this file.
   push:
+    branches: ["**"]
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
