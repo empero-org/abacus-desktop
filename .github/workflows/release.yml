@@ -46,9 +46,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.14.0
-          # CI has no Intel Mac, so there is no cache of main's to read there,
+          # CI has no ARM Mac, so there is no cache of main's to read there,
           # and one saved from a tag could be read by nothing.
-          cache: ${{ matrix.os != 'macos-15-intel' && 'pnpm' || '' }}
+          cache: ${{ matrix.os != 'macos-15' && 'pnpm' || '' }}
       - run: pnpm install --frozen-lockfile
       # The other platforms are tested by the checks above.
       - run: pnpm test
