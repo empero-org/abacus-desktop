@@ -98,6 +98,13 @@ export async function fileInfo(paths: unknown): Promise<FileInfo[]> {
   );
 }
 
+/** Allow `path` to be read over `abacus-file://` and return its versioned URL. */
+export function allowFile(path: string, version?: number): string {
+  shown.add(path);
+  const query = version ? `?v=${Math.trunc(version)}` : "";
+  return `${FILE_SCHEME}://local/${encodeURIComponent(path)}${query}`;
+}
+
 /** Whether a card shows `path`, so the window may open or read it. */
 export function isShown(path: unknown): path is string {
   return typeof path === "string" && shown.has(path);
@@ -164,7 +171,10 @@ export function answerFileRequests(browserFor: (contents: WebContents) => Browse
 /** Must run before the app is ready. */
 export function registerFileScheme(): void {
   protocol.registerSchemesAsPrivileged([
-    { scheme: FILE_SCHEME, privileges: { standard: true, secure: true, stream: true } },
+    {
+      scheme: FILE_SCHEME,
+      privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true },
+    },
   ]);
 }
 

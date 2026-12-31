@@ -189,9 +189,14 @@ export function isExternalUrl(url: string): boolean {
   }
 }
 
-export function rendererPaths(outDir: string): { preload: string; rendererHtml: string } {
+export function rendererPaths(outDir: string): {
+  preload: string;
+  rendererHtml: string;
+  petHtml: string;
+} {
   return {
     preload: join(outDir, "preload", "index.cjs"),
     rendererHtml: join(outDir, "renderer", "index.html"),
+    petHtml: join(outDir, "renderer", "pet.html"),
   };
 }

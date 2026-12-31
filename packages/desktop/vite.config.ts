@@ -22,5 +22,11 @@ export default defineConfig({
     target: "chrome140",
     sourcemap: false,
     chunkSizeWarningLimit: 4096,
+    rollupOptions: {
+      input: {
+        index: resolve(import.meta.dirname, "src/renderer/index.html"),
+        pet: resolve(import.meta.dirname, "src/renderer/pet.html"),
+      },
+    },
   },
 });

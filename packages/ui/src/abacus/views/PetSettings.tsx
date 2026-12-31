@@ -2,12 +2,21 @@
 // where to find more. The online catalog is only asked once it is opened.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckIcon, DownloadIcon, FolderOpenIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import {
+  CheckIcon,
+  FolderOpenIcon,
+  LocateFixedIcon,
+  SearchIcon,
+  SparklesIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.js";
-import { Input } from "@/components/ui/input.js";
-import type { CatalogPet, Pet, PetSettings as Choice, PetsBridge, PetShelf } from "../bridge.js";
+import { Dialog } from "@/components/ui/dialog.js";
+import type { Pet, PetSettings as Choice, PetsBridge, PetShelf } from "../bridge.js";
 import { useAbacus } from "../context.js";
+import bead from "../pet/bead.webp";
+import { CELL, COLUMNS, sheetRows } from "../pets.js";
+import { PetCatalog } from "./PetCatalog.js";
 import { Row, Section, Segmented, TOGGLE } from "./SettingsParts.js";
 
 const SIZES: { value: Choice["size"]; label: string }[] = [
@@ -18,6 +27,11 @@ const SIZES: { value: Choice["size"]; label: string }[] = [
 
 const BUTTON =
   "flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-ui-sm text-foreground-subtle hover:bg-hover hover:text-foreground disabled:opacity-50";
+
+const SOURCE_LABEL: Partial<Record<Pet["source"], string>> = {
+  codex: "from Codex",
+  local: "from ~/.abacus/pets",
+};
 
 const reason = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).replace(
@@ -50,6 +64,15 @@ function PetSection({ pets }: { pets: PetsBridge }) {
     },
     [notify],
   );
+  const resetPosition = useCallback(async () => {
+    try {
+      await pets.resetPosition?.();
+      notify("Pet position reset.", "info");
+    } catch (error) {
+      notify(`Could not reset position: ${reason(error)}.`, "error");
+    }
+  }, [notify, pets]);
+
   const focused = useAbacus((state) => state.settingsFocus === "pet");
   const section = useRef<HTMLDivElement>(null);
   const ready = shelf !== null;
@@ -69,7 +92,7 @@ function PetSection({ pets }: { pets: PetsBridge }) {
           hint={
             shelf.placedBySystem
               ? "Click it to open Abacus. On Wayland your desktop decides where it sits and what covers it; its window menu has Always on Top."
-              : "Drag it anywhere, click it to open Abacus, right-click it to hide it."
+              : "Drag it anywhere, click it to open Abacus, right-click it for options."
           }
         >
           <Segmented
@@ -87,6 +110,38 @@ function PetSection({ pets }: { pets: PetsBridge }) {
                 onChange={(size) => void act(pets.change({ size }))}
               />
             </Row>
+            <Row label="Follow cursor" hint="Idle v2 pets turn toward your pointer.">
+              <Segmented
+                value={shelf.cursorLook ? "on" : "off"}
+                options={TOGGLE}
+                onChange={(value) => void act(pets.change({ cursorLook: value === "on" }))}
+              />
+            </Row>
+            {!shelf.placedBySystem ? (
+              <Row label="Roam on desktop" hint="Stroll gently along the screen while idle.">
+                <Segmented
+                  value={shelf.roaming ? "on" : "off"}
+                  options={TOGGLE}
+                  onChange={(value) => void act(pets.change({ roaming: value === "on" }))}
+                />
+              </Row>
+            ) : null}
+            <Row label="Status badge" hint="Show a compact pill when working, waiting, or done.">
+              <Segmented
+                value={shelf.statusBadge ? "on" : "off"}
+                options={TOGGLE}
+                onChange={(value) => void act(pets.change({ statusBadge: value === "on" }))}
+              />
+            </Row>
+            {!shelf.placedBySystem ? (
+              <Row label="Always on top">
+                <Segmented
+                  value={shelf.alwaysOnTop ? "on" : "off"}
+                  options={TOGGLE}
+                  onChange={(value) => void act(pets.change({ alwaysOnTop: value === "on" }))}
+                />
+              </Row>
+            ) : null}
             <ul className="flex max-h-72 flex-col gap-0.5 overflow-y-auto p-2" aria-label="Pets">
               {shelf.pets.map((pet) => (
                 <PetRow
@@ -109,23 +164,65 @@ function PetSection({ pets }: { pets: PetsBridge }) {
                 <FolderOpenIcon className="size-3.5" />
                 Import a folder…
               </button>
+              {!shelf.placedBySystem ? (
+                <button type="button" className={BUTTON} onClick={() => void resetPosition()}>
+                  <LocateFixedIcon className="size-3.5" />
+                  Reset position
+                </button>
+              ) : null}
             </div>
           </>
         ) : null}
         <Dialog open={browsing} onOpenChange={setBrowsing}>
           {browsing ? (
-            <Catalog
+            <PetCatalog
               pets={pets}
               onInstall={async (id) => {
                 const installed = await act(pets.install(id));
                 if (installed) setBrowsing(false);
                 return installed;
               }}
+              onChooseExisting={async (id) => {
+                const chosen = await act(pets.change({ pet: id }));
+                if (chosen) setBrowsing(false);
+                return chosen;
+              }}
             />
           ) : null}
         </Dialog>
       </Section>
     </div>
+  );
+}
+
+function PetThumb({ pet }: { pet: Pet }) {
+  if (pet.source === "builtin") {
+    return (
+      <span
+        aria-hidden="true"
+        className="size-9 shrink-0 rounded-md border bg-surface"
+        style={{
+          backgroundImage: `url("${bead}")`,
+          backgroundSize: `${COLUMNS * 100}% ${sheetRows(2) * 100}%`,
+          backgroundPosition: "0% 0%",
+          aspectRatio: `${CELL.width} / ${CELL.height}`,
+        }}
+      />
+    );
+  }
+  if (pet.preview) {
+    return (
+      <img
+        src={pet.preview}
+        alt=""
+        className="size-9 shrink-0 rounded-md border bg-surface object-contain"
+      />
+    );
+  }
+  return (
+    <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-surface text-foreground-subtlest">
+      <SparklesIcon className="size-4" />
+    </span>
   );
 }
 
@@ -140,10 +237,7 @@ function PetRow({
   onChoose: () => void;
   onRemove?: () => void;
 }) {
-  const from = [
-    pet.author ? `by ${pet.author}` : null,
-    pet.source === "codex" ? "from Codex" : null,
-  ]
+  const from = [pet.author ? `by ${pet.author}` : null, SOURCE_LABEL[pet.source] ?? null]
     .filter(Boolean)
     .join(", ");
   return (
@@ -157,13 +251,21 @@ function PetRow({
         type="button"
         aria-pressed={chosen}
         onClick={onChoose}
-        className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1.5 text-left"
+        className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-left"
       >
         <CheckIcon className={cn("size-3.5 shrink-0 text-brand", !chosen && "invisible")} />
+        <PetThumb pet={pet} />
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-ui-base">
-            {pet.name}
-            {from ? <span className="ml-2 text-ui-sm text-foreground-subtlest">{from}</span> : null}
+          <span className="flex items-center gap-1.5 truncate text-ui-base">
+            <span className="truncate">{pet.name}</span>
+            {pet.version === 2 ? (
+              <span className="rounded bg-surface px-1 py-0.5 font-mono text-[10px] leading-none text-foreground-subtlest">
+                v2
+              </span>
+            ) : null}
+            {from ? (
+              <span className="truncate text-ui-sm text-foreground-subtlest">{from}</span>
+            ) : null}
           </span>
           {pet.description ? (
             <span className="truncate text-ui-sm text-foreground-subtlest">{pet.description}</span>
@@ -182,122 +284,5 @@ function PetRow({
         </button>
       ) : null}
     </li>
-  );
-}
-
-function Catalog({
-  pets,
-  onInstall,
-}: {
-  pets: PetsBridge;
-  onInstall: (id: string) => Promise<boolean>;
-}) {
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [found, setFound] = useState<{ pets: CatalogPet[]; pages: number } | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [installing, setInstalling] = useState<string | null>(null);
-
-  useEffect(() => {
-    let stale = false;
-    setFound(null);
-    setProblem(null);
-    // A moment after the last key, so a word is one search.
-    const timer = setTimeout(
-      () => {
-        pets
-          .catalog(page, search)
-          .then((answer) => !stale && setFound(answer))
-          .catch((error: unknown) => !stale && setProblem(reason(error)));
-      },
-      search ? 300 : 0,
-    );
-    return () => {
-      stale = true;
-      clearTimeout(timer);
-    };
-  }, [pets, page, search]);
-
-  const install = async (id: string) => {
-    setInstalling(id);
-    if (!(await onInstall(id))) setInstalling(null);
-  };
-
-  return (
-    <DialogContent className="flex max-h-[80vh] w-full flex-col gap-3 sm:max-w-2xl">
-      <DialogTitle>Browse pets</DialogTitle>
-      <DialogDescription className="text-ui-sm text-foreground-subtlest">
-        From codex-pets.net, a community site. Its pets are made by their authors, not by Empero.
-      </DialogDescription>
-      <Input
-        autoFocus
-        value={search}
-        placeholder="Search pets"
-        aria-label="Search pets"
-        onChange={(event) => {
-          setSearch(event.target.value);
-          setPage(1);
-        }}
-      />
-      <div className="min-h-64 flex-1 overflow-y-auto">
-        {problem ? (
-          <p className="py-10 text-center text-ui-sm text-foreground-subtle">
-            The catalog could not be loaded: {problem}.
-          </p>
-        ) : !found ? (
-          <p className="py-10 text-center text-ui-sm text-foreground-subtlest">Loading…</p>
-        ) : found.pets.length === 0 ? (
-          <p className="py-10 text-center text-ui-sm text-foreground-subtlest">No pets found.</p>
-        ) : (
-          <ul className="grid grid-cols-3 gap-2">
-            {found.pets.map((pet) => (
-              <li key={pet.id} className="flex flex-col gap-1.5 rounded-xl border bg-panel p-2.5">
-                {pet.picture ? (
-                  <img src={pet.picture} alt="" className="h-28 w-full object-contain" />
-                ) : (
-                  <span className="h-28" />
-                )}
-                <span className="truncate text-ui-base">{pet.name}</span>
-                <span className="truncate text-ui-sm text-foreground-subtlest">
-                  {pet.author ? `by ${pet.author}` : "No author given"}
-                </span>
-                <button
-                  type="button"
-                  disabled={pet.installed || installing !== null}
-                  onClick={() => void install(pet.id)}
-                  className={cn(BUTTON, "justify-center")}
-                >
-                  {pet.installed ? null : <DownloadIcon className="size-3.5" />}
-                  {pet.installed
-                    ? "Installed"
-                    : installing === pet.id
-                      ? "Installing…"
-                      : "Use this pet"}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <div className="flex items-center justify-between text-ui-sm text-foreground-subtlest">
-        <button
-          type="button"
-          className={BUTTON}
-          disabled={page <= 1}
-          onClick={() => setPage(page - 1)}
-        >
-          Previous
-        </button>
-        {found ? `Page ${page} of ${found.pages}` : null}
-        <button
-          type="button"
-          className={BUTTON}
-          disabled={!found || page >= found.pages}
-          onClick={() => setPage(page + 1)}
-        >
-          Next
-        </button>
-      </div>
-    </DialogContent>
   );
 }

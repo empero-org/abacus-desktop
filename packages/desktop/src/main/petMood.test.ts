@@ -46,4 +46,18 @@ describe("the pet's mood", () => {
     mood.hear(1, note("turn/completed", { status: "failed" }));
     expect(mood.mood).toBe("failed");
   });
+
+  it("clears a prior done celebration when a new turn starts and stops emitting on dispose", () => {
+    mood.hear(1, note("turn/started"));
+    mood.hear(1, note("turn/completed", { status: "completed" }));
+    expect(mood.mood).toBe("done");
+    mood.hear(1, note("turn/started"));
+    mood.hear(1, note("turn/completed", { status: "interrupted" }));
+    expect(mood.mood).toBe("idle");
+
+    mood.hear(1, note("turn/completed", { status: "completed" }));
+    mood.dispose();
+    vi.advanceTimersByTime(AFTERWARDS_MS * 2);
+    expect(seen).toEqual(["working", "done", "working", "idle", "done"]);
+  });
 });

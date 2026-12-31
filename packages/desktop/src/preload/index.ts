@@ -101,6 +101,7 @@ const bridge: AbacusBridge = {
     change: (settings) => ipcRenderer.invoke("pets:change", settings),
     importPet: () => ipcRenderer.invoke("pets:import"),
     removePet: (id) => ipcRenderer.invoke("pets:remove", id),
+    resetPosition: () => ipcRenderer.invoke("pets:resetPosition"),
     catalog: (page, search) => ipcRenderer.invoke("pets:catalog", page, search),
     install: (id) => ipcRenderer.invoke("pets:install", id),
     onShelf: (listener) => {
@@ -118,6 +119,17 @@ const bridge: AbacusBridge = {
       const handler = (_event: IpcRendererEvent, view: PetView) => listener(view);
       ipcRenderer.on("pets:view", handler);
       return () => ipcRenderer.removeListener("pets:view", handler);
+    },
+    onMood: (listener) => {
+      const handler = (_event: IpcRendererEvent, mood: PetView["mood"], look: PetView["look"]) =>
+        listener(mood, look);
+      ipcRenderer.on("pets:mood", handler);
+      return () => ipcRenderer.removeListener("pets:mood", handler);
+    },
+    onAction: (listener) => {
+      const handler = (_event: IpcRendererEvent, action: PetView["action"]) => listener(action);
+      ipcRenderer.on("pets:action", handler);
+      return () => ipcRenderer.removeListener("pets:action", handler);
     },
     onLook: (listener) => {
       const handler = (_event: IpcRendererEvent, look: PetView["look"]) => listener(look);
