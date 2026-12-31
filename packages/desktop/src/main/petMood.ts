@@ -36,6 +36,7 @@ export class PetMood {
         const asked = this.#asked.get(server) ?? new Set();
         this.#asked.set(server, asked.add(frame.id));
       } else if (frame.method === "turn/started") {
+        this.#clearAfter();
         this.#working.add(server);
       } else if (frame.method === "turn/completed") {
         const { status, continues } = (frame.params ?? {}) as {
@@ -46,6 +47,7 @@ export class PetMood {
         this.#asked.delete(server);
         // A goal's next turn follows straight on: nothing ended yet.
         if (continues) return;
+        this.#clearAfter();
         if (status === "completed") this.#afterwards("done");
         else if (status === "failed") this.#afterwards("failed");
       }
@@ -68,8 +70,20 @@ export class PetMood {
     });
   }
 
-  #afterwards(mood: Mood): void {
+  dispose(): void {
+    this.#clearAfter();
+    this.#working.clear();
+    this.#asked.clear();
+  }
+
+  #clearAfter(): void {
     if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = null;
+    this.#after = null;
+  }
+
+  #afterwards(mood: Mood): void {
+    this.#clearAfter();
     this.#after = mood;
     this.#timer = setTimeout(() => {
       this.#timer = null;

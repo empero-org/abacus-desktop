@@ -82,8 +82,13 @@ const sessions = new Sessions({
     if (DEV_SERVER_URL) console.error(`[abacus] ${line}`);
   },
 });
-/** Load the same renderer into `window`, showing nothing but one part of it. */
+/** Load the same renderer into `window`, or the lightweight `pet.html` entry for the pet. */
 function loadPart(window: BrowserWindow, part: "browser" | "pet"): void {
+  if (part === "pet") {
+    if (DEV_SERVER_URL) void window.loadURL(`${DEV_SERVER_URL}/pet.html`);
+    else void window.loadFile(rendererPaths(OUT_DIR).petHtml);
+    return;
+  }
   if (DEV_SERVER_URL) void window.loadURL(`${DEV_SERVER_URL}#${part}`);
   else void window.loadFile(rendererPaths(OUT_DIR).rendererHtml, { hash: part });
 }
@@ -422,5 +427,9 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform !== "darwin") app.quit();
   });
 
-  app.on("before-quit", () => sessions.stopAll());
+  app.on("before-quit", () => {
+    sessions.stopAll();
+    pet?.close();
+    mood.dispose();
+  });
 }

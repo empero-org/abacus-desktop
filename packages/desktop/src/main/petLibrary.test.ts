@@ -120,4 +120,40 @@ describe("the pet library", () => {
     await expect(library.install("../x")).rejects.toThrow("no such pet");
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
+
+  it("discovers local ~/.abacus/pets, skips broken sheets, reads previews, and removes by manifest id", async () => {
+    const local = join(root, "local");
+    pet(local, "yuki", png(1536, 2288));
+    writeFileSync(join(local, "yuki", "poster.webp"), webp("VP8X", 192, 208));
+    pet(own, "broken", png(400, 400));
+    mkdirSync(join(own, "renamed-folder"), { recursive: true });
+    writeFileSync(join(own, "renamed-folder", "spritesheet.png"), png(1536, 1872));
+    writeFileSync(
+      join(own, "renamed-folder", "pet.json"),
+      JSON.stringify({
+        id: "actual-id",
+        displayName: "Actual",
+        spritesheetPath: "spritesheet.png",
+      }),
+    );
+
+    const library = new PetLibrary(own, codex, fetch, local);
+    const listed = await library.list();
+    expect(listed.map((one) => `${one.id}:${one.source}`)).toEqual([
+      `${BUILT_IN.id}:builtin`,
+      "actual-id:abacus",
+      "yuki:local",
+    ]);
+    expect(listed.find((one) => one.id === "yuki")?.version).toBe(2);
+    expect(listed.find((one) => one.id === "yuki")?.preview).toMatch(/^data:image\/webp;base64,/);
+
+    const fileMeta = await library.sheetFile("yuki");
+    expect(fileMeta?.version).toBe(2);
+    expect(fileMeta?.path).toContain("spritesheet.png");
+    expect(await library.sheetFile("bead")).toBeNull();
+    expect(await library.sheetFile("broken")).toBeNull();
+
+    await library.remove("actual-id");
+    expect((await library.list()).map((one) => one.id)).toEqual([BUILT_IN.id, "yuki"]);
+  });
 });

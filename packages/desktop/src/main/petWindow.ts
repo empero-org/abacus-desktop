@@ -3,67 +3,30 @@
 // settings. It is not one of the app's windows: closing the last of those
 // ends the app, pet or no pet.
 
-import {
-  app,
-  BrowserWindow,
-  dialog,
-  ipcMain,
-  Menu,
-  screen,
-  type IpcMainInvokeEvent,
-  type Rectangle,
-} from "electron";
+import { app, BrowserWindow, screen } from "electron";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { PetSettings, PetShelf, PetView } from "@abacus/ui/bridge";
 import { CELL } from "@abacus/ui/pets";
+import { allowFile } from "./files.js";
+import { startElectronDrag, startElectronLook } from "./petFallback.js";
 import { BUILT_IN, PetLibrary } from "./petLibrary.js";
+import {
+  createPetBrowserWindow,
+  defaultCorner,
+  keptWithin,
+  petSettings,
+  popupPetMenu,
+  readPetJson,
+  registerPetIpc,
+  RoamController,
+  WIDTHS,
+  type Kept,
+} from "./petMotion.js";
 import type { Mood } from "./petMood.js";
 
-/** How wide the pet is drawn; its height follows. */
-const WIDTHS: Record<PetSettings["size"], number> = { small: 72, medium: 104, large: 144 };
-/** How often a held pet follows the pointer, and an idle one looks for it. */
-const FOLLOW_MS = 16;
-const LOOK_MS = 150;
-/** Kept between the pet and the screen's edge at first. */
-const MARGIN = 24;
-
-interface Kept extends PetSettings {
-  at: { x: number; y: number } | null;
-}
-
-/** Saved settings as they may be relied on; anything unknown is the default. */
-export function petSettings(value: unknown): Kept {
-  const said = (typeof value === "object" && value !== null ? value : {}) as Record<
-    string,
-    unknown
-  >;
-  const at = said.at as { x?: unknown; y?: unknown } | null | undefined;
-  return {
-    shown: said.shown === true,
-    pet: typeof said.pet === "string" && said.pet ? said.pet : BUILT_IN.id,
-    size:
-      typeof said.size === "string" && said.size in WIDTHS
-        ? (said.size as PetSettings["size"])
-        : "medium",
-    at: Number.isFinite(at?.x) && Number.isFinite(at?.y) ? (at as { x: number; y: number }) : null,
-  };
-}
-
-/** `at`, moved so a window of `size` lies within `area`. */
-export function keptWithin(
-  at: { x: number; y: number },
-  size: { width: number; height: number },
-  area: Rectangle,
-): { x: number; y: number } {
-  const within = (value: number, low: number, high: number) =>
-    Math.round(Math.max(low, Math.min(high, value)));
-  return {
-    x: within(at.x, area.x, area.x + area.width - size.width),
-    y: within(at.y, area.y, area.y + area.height - size.height),
-  };
-}
+export { keptWithin, petSettings };
 
 export class PetWindow {
   readonly #file: string;
@@ -74,8 +37,12 @@ export class PetWindow {
   #name = BUILT_IN.name;
   #mood: Mood = "idle";
   #look: PetView["look"] = null;
+  #action: PetView["action"] = null;
   #following: ReturnType<typeof setInterval> | null = null;
   #looking: ReturnType<typeof setInterval> | null = null;
+  #queue: Promise<void> = Promise.resolve();
+  readonly #roam: RoamController;
+  readonly #onDisplayChange = () => this.#clampToDisplay();
 
   constructor(
     readonly preload: string,
@@ -88,8 +55,20 @@ export class PetWindow {
   ) {
     const data = app.getPath("userData");
     this.#file = join(data, "pet.json");
-    this.#library = new PetLibrary(join(data, "pets"), join(homedir(), ".codex", "pets"));
-    this.#kept = petSettings(readJson(this.#file));
+    this.#library = new PetLibrary(
+      join(data, "pets"),
+      join(homedir(), ".codex", "pets"),
+      fetch,
+      join(homedir(), ".abacus", "pets"),
+    );
+    this.#kept = petSettings(readPetJson(this.#file, readFileSync));
+    this.#roam = new RoamController({
+      bounds: () => (this.#window && !this.#window.isDestroyed() ? this.#window.getBounds() : null),
+      workArea: (pt) => screen.getDisplayNearestPoint(pt).workArea,
+      pointer: () => screen.getCursorScreenPoint(),
+      move: (x, y) => this.#moveWindow(x, y),
+      action: (next) => this.#setAction(next),
+    });
   }
 
   owns(window: BrowserWindow): boolean {
@@ -110,52 +89,105 @@ export class PetWindow {
     return { width, height: Math.round((width * CELL.height) / CELL.width) };
   }
 
+  /** Built-in Bead is a v2 sheet (1536x2288) with 16-way look rows. */
+  get #sheetVersion(): 1 | 2 {
+    return this.#sheet?.version ?? 2;
+  }
+
   async shelf(): Promise<PetShelf> {
-    const { shown, pet, size } = this.#kept;
+    const { shown, pet, size, cursorLook, roaming, statusBadge, alwaysOnTop } = this.#kept;
     const pets = await this.#library.list();
-    return { shown, pet, size, pets, placedBySystem: this.#placedBySystem };
+    return {
+      shown,
+      pet,
+      size,
+      cursorLook,
+      roaming,
+      statusBadge,
+      alwaysOnTop,
+      pets,
+      placedBySystem: this.#placedBySystem,
+    };
   }
 
   /** Show the pet if it is meant to be and is not there yet. */
-  async start(): Promise<void> {
-    if (!this.#kept.shown || this.#window) return;
-    await this.#dress();
-    if (!this.#window && this.appWindows().length > 0) this.#open();
+  start(): Promise<void> {
+    return this.#enqueue(async () => {
+      if (!this.#kept.shown || this.#isOpen()) return;
+      await this.#dress();
+      if (!this.#kept.shown) return;
+      if (!this.#isOpen() && this.appWindows().length > 0) this.#open();
+    });
   }
 
   setMood(mood: Mood): void {
     this.#mood = mood;
-    this.#lookAround();
-    this.#tell();
+    this.#syncMotion();
+    this.#send("pets:mood", this.#mood, this.#look);
   }
 
   close(): void {
-    this.#window?.destroy();
+    this.#hold(false);
+    this.#roam.stop();
+    this.#stopLook();
+    screen.removeListener("display-metrics-changed", this.#onDisplayChange);
+    screen.removeListener("display-removed", this.#onDisplayChange);
+    const window = this.#window;
+    this.#window = null;
+    if (window && !window.isDestroyed()) window.destroy();
   }
 
-  async #change(settings: unknown): Promise<PetShelf> {
-    const said = (settings ?? {}) as Partial<PetSettings>;
-    const next = petSettings({ ...this.#kept, ...said });
-    const pets = await this.#library.list();
-    if (!pets.some((pet) => pet.id === next.pet)) next.pet = BUILT_IN.id;
-    const resized = next.size !== this.#kept.size;
-    this.#kept = next;
-    this.#save();
-    await this.#dress();
-    if (!next.shown) this.close();
-    else if (!this.#window) this.#open();
-    else if (resized) this.#window.setBounds({ ...this.#place(), ...this.#size });
-    this.#lookAround();
-    this.#tell();
-    const shelf = await this.shelf();
-    for (const window of this.appWindows()) window.webContents.send("pets:shelf", shelf);
-    return shelf;
+  #isOpen(): boolean {
+    return this.#window !== null && !this.#window.isDestroyed();
   }
 
-  /** Load the chosen pet's sheet. */
+  #enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.#queue.then(task, task);
+    this.#queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  #change(settings: unknown): Promise<PetShelf> {
+    return this.#enqueue(async () => {
+      const said = (settings ?? {}) as Partial<PetSettings>;
+      const next = petSettings({ ...this.#kept, ...said });
+      const pets = await this.#library.list();
+      if (!pets.some((pet) => pet.id === next.pet)) next.pet = BUILT_IN.id;
+      const resized = next.size !== this.#kept.size;
+      const topChanged = next.alwaysOnTop !== this.#kept.alwaysOnTop;
+      this.#kept = next;
+      this.#save();
+      await this.#dress();
+      if (!next.shown) {
+        this.close();
+      } else if (!this.#isOpen()) {
+        this.#open();
+      } else if (this.#window) {
+        if (resized) this.#window.setBounds({ ...this.#place(), ...this.#size });
+        if (topChanged && !this.#placedBySystem) {
+          this.#window.setAlwaysOnTop(next.alwaysOnTop, "floating");
+        }
+      }
+      this.#syncMotion();
+      this.#send("pets:view", this.#view());
+      const shelf = await this.shelf();
+      for (const window of this.appWindows()) {
+        if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+          window.webContents.send("pets:shelf", shelf);
+        }
+      }
+      return shelf;
+    });
+  }
+
+  /** Load the chosen pet's sheet metadata (streamed over abacus-file://, zero base64 in RAM). */
   async #dress(): Promise<void> {
     const { pet } = this.#kept;
-    this.#sheet = await this.#library.sheet(pet);
+    const file = await this.#library.sheetFile(pet);
+    this.#sheet = file ? { url: allowFile(file.path, file.mtimeMs), version: file.version } : null;
     // One whose files are gone or broken: the built-in pet stands in.
     this.#name =
       (this.#sheet && (await this.#library.list()).find((one) => one.id === pet)?.name) ||
@@ -166,69 +198,43 @@ export class PetWindow {
     try {
       mkdirSync(dirname(this.#file), { recursive: true });
       writeFileSync(this.#file, JSON.stringify(this.#kept, null, 2));
-    } catch {
-      // The choice still holds until the app closes.
-    }
+    } catch {}
   }
 
   #place(): { x: number; y: number } {
     const size = this.#size;
     const { at } = this.#kept;
     const area = (at ? screen.getDisplayNearestPoint(at) : screen.getPrimaryDisplay()).workArea;
-    const corner = {
-      x: area.x + area.width - size.width - MARGIN,
-      y: area.y + area.height - size.height - MARGIN,
-    };
-    return keptWithin(at ?? corner, size, area);
+    return at ? keptWithin(at, size, area) : defaultCorner(size, area);
   }
 
   #open(): void {
-    const window = new BrowserWindow({
+    const window = createPetBrowserWindow({
       ...this.#place(),
       ...this.#size,
-      frame: false,
-      transparent: true,
-      backgroundColor: "#00000000",
-      hasShadow: false,
-      resizable: false,
-      minimizable: false,
-      maximizable: false,
-      fullscreenable: false,
-      skipTaskbar: true,
-      alwaysOnTop: true,
-      // Clicking the pet does not take the keyboard from what the person is typing in.
-      focusable: this.#placedBySystem,
-      show: false,
-      title: "Abacus pet",
-      webPreferences: {
-        preload: this.preload,
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
-        spellcheck: false,
-      },
+      preload: this.preload,
+      alwaysOnTop: this.#kept.alwaysOnTop,
+      placedBySystem: this.#placedBySystem,
     });
-    window.setAlwaysOnTop(true, "floating");
-    if (process.platform === "darwin") {
-      window.setVisibleOnAllWorkspaces(true, {
-        visibleOnFullScreen: true,
-        skipTransformProcessType: true,
-      });
-    }
-    window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    window.webContents.on("will-navigate", (event) => event.preventDefault());
+    window.webContents.on("did-finish-load", () => this.#send("pets:view", this.#view()));
     window.once("ready-to-show", () => {
       if (!window.isDestroyed()) window.showInactive();
+    });
+    window.on("blur", () => {
+      if (this.#following) this.#letGo();
     });
     window.on("closed", () => {
       if (this.#window !== window) return;
       this.#window = null;
       this.#hold(false);
-      this.#lookAround();
+      this.#roam.stop();
+      this.#stopLook();
     });
     this.#window = window;
+    screen.on("display-metrics-changed", this.#onDisplayChange);
+    screen.on("display-removed", this.#onDisplayChange);
     this.load(window);
-    this.#lookAround();
+    this.#syncMotion();
   }
 
   #view(): PetView {
@@ -238,111 +244,145 @@ export class PetWindow {
       mood: this.#mood,
       look: this.#look,
       placedBySystem: this.#placedBySystem,
+      statusBadge: this.#kept.statusBadge,
+      action: this.#action,
     };
   }
 
-  #tell(): void {
-    this.#window?.webContents.send("pets:view", this.#view());
+  #send(channel: string, ...args: unknown[]): void {
+    const window = this.#window;
+    if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
+    window.webContents.send(channel, ...args);
+  }
+
+  #setAction(next: PetView["action"]): void {
+    if (this.#action === next) return;
+    this.#action = next;
+    this.#send("pets:action", next);
+  }
+
+  #moveWindow(x: number, y: number): void {
+    const window = this.#window;
+    if (!window || window.isDestroyed()) return;
+    window.setPosition(x, y);
+  }
+
+  #clampToDisplay(): void {
+    const window = this.#window;
+    if (!window || window.isDestroyed() || this.#placedBySystem) return;
+    const bounds = window.getBounds();
+    const area = screen.getDisplayNearestPoint({ x: bounds.x, y: bounds.y }).workArea;
+    const clamped = keptWithin({ x: bounds.x, y: bounds.y }, this.#size, area);
+    window.setBounds({ ...clamped, ...this.#size });
+    if (this.#kept.at) {
+      this.#kept.at = clamped;
+      this.#save();
+    }
   }
 
   #hold(held: boolean): void {
     if (this.#following) clearInterval(this.#following);
     this.#following = null;
     const window = this.#window;
-    if (!held || !window || this.#placedBySystem) return;
-    const from = screen.getCursorScreenPoint();
-    const start = window.getBounds();
-    this.#following = setInterval(() => {
-      if (window.isDestroyed()) return;
-      const now = screen.getCursorScreenPoint();
-      const at = { x: start.x + now.x - from.x, y: start.y + now.y - from.y };
-      const { workArea } = screen.getDisplayNearestPoint(now);
-      // With its size: a window moved between displays of other scales would grow.
-      window.setBounds({ ...keptWithin(at, this.#size, workArea), ...this.#size });
-    }, FOLLOW_MS);
+    if (!held || !window || window.isDestroyed() || this.#placedBySystem) return;
+    this.#roam.stop();
+    this.#stopLook();
+    this.#following = startElectronDrag(window, this.#size, () => this.#hold(false));
   }
 
   #letGo(): void {
+    const wasHeld = this.#following !== null;
     this.#hold(false);
-    if (!this.#window || this.#placedBySystem) return;
-    const { x, y } = this.#window.getBounds();
-    this.#kept.at = { x, y };
-    this.#save();
+    if (wasHeld && this.#window && !this.#window.isDestroyed() && !this.#placedBySystem) {
+      const { x, y } = this.#window.getBounds();
+      this.#kept.at = { x, y };
+      this.#save();
+    }
+    this.#syncMotion();
   }
 
-  /** An idle pet that can look watches the pointer; no other needs to know where it is. */
-  #lookAround(): void {
-    const looks =
+  #syncMotion(): void {
+    const canMove =
       this.#window !== null &&
+      !this.#window.isDestroyed() &&
       this.#mood === "idle" &&
-      this.#sheet?.version === 2 &&
-      !this.#placedBySystem;
-    if (looks && !this.#looking) {
-      let last = "";
-      this.#looking = setInterval(() => {
-        if (!this.#window || this.#window.isDestroyed()) return;
-        const { x, y, width, height } = this.#window.getBounds();
-        const pointer = screen.getCursorScreenPoint();
-        if (last === `${pointer.x},${pointer.y}`) return;
-        last = `${pointer.x},${pointer.y}`;
-        this.#look = { dx: pointer.x - (x + width / 2), dy: pointer.y - (y + height / 2) };
-        this.#window.webContents.send("pets:look", this.#look);
-      }, LOOK_MS);
-    } else if (!looks && this.#looking) {
-      clearInterval(this.#looking);
-      this.#looking = null;
+      !this.#placedBySystem &&
+      this.#following === null;
+    this.#roam.setEnabled(canMove && this.#kept.roaming);
+    this.#syncLook(canMove && this.#kept.cursorLook && this.#sheetVersion === 2);
+  }
+
+  #stopLook(): void {
+    if (this.#looking) clearInterval(this.#looking);
+    this.#looking = null;
+    if (this.#look !== null) {
       this.#look = null;
+      this.#send("pets:look", null);
     }
   }
 
-  answerRequests(): void {
-    ipcMain.handle("pets:shelf", () => this.shelf());
-    ipcMain.handle("pets:change", (_event, settings: unknown) => this.#change(settings));
-    ipcMain.handle("pets:import", async (event: IpcMainInvokeEvent) => {
-      const window = BrowserWindow.fromWebContents(event.sender);
-      const options = {
-        title: "Choose a pet's folder",
-        message: "A folder with a pet.json and its sprite sheet",
-        properties: ["openDirectory" as const],
-      };
-      const result = window
-        ? await dialog.showOpenDialog(window, options)
-        : await dialog.showOpenDialog(options);
-      const folder = result.canceled ? null : result.filePaths[0];
-      if (!folder) return this.shelf();
-      return this.#change({ pet: await this.#library.importFrom(folder) });
-    });
-    ipcMain.handle("pets:remove", async (_event, id: unknown) => {
-      await this.#library.remove(String(id));
-      return this.#change({});
-    });
-    ipcMain.handle("pets:catalog", (_event, page: unknown, search: unknown) =>
-      this.#library.catalog(Number(page), typeof search === "string" ? search : ""),
+  /** An idle v2 pet that can look watches the pointer and rests after inactivity. */
+  #syncLook(enabled: boolean): void {
+    if (!enabled || !this.#window || this.#window.isDestroyed()) {
+      this.#stopLook();
+      return;
+    }
+    if (this.#looking) return;
+    this.#looking = startElectronLook(
+      this.#window,
+      () => this.#action !== null,
+      (nextLook) => {
+        this.#look = nextLook;
+        this.#send("pets:look", nextLook);
+      },
     );
-    ipcMain.handle("pets:install", async (_event, id: unknown) =>
-      this.#change({ pet: await this.#library.install(String(id)) }),
-    );
-    ipcMain.handle("pets:view", () => this.#view());
-    ipcMain.on("pets:drag", (_event, held: unknown) =>
-      held === true ? this.#hold(true) : this.#letGo(),
-    );
-    ipcMain.on("pets:openApp", () => this.openApp(false));
-    ipcMain.on("pets:menu", () => {
-      if (!this.#window) return;
-      Menu.buildFromTemplate([
-        { label: "Open Abacus", click: () => this.openApp(false) },
-        { label: "Pet settings…", click: () => this.openApp(true) },
-        { type: "separator" },
-        { label: "Hide the pet", click: () => void this.#change({ shown: false }) },
-      ]).popup({ window: this.#window });
+  }
+
+  async #resetPosition(): Promise<void> {
+    this.#kept.at = null;
+    this.#save();
+    if (!this.#window || this.#window.isDestroyed() || this.#placedBySystem) return;
+    const corner = defaultCorner(this.#size, screen.getPrimaryDisplay().workArea);
+    this.#window.setBounds({ ...corner, ...this.#size });
+  }
+
+  #popupMenu(): void {
+    const target = this.#window && !this.#window.isDestroyed() ? this.#window : undefined;
+    popupPetMenu(target, {
+      size: this.#kept.size,
+      cursorLook: this.#kept.cursorLook,
+      roaming: this.#kept.roaming,
+      alwaysOnTop: this.#kept.alwaysOnTop,
+      placedBySystem: this.#placedBySystem,
+      onOpenApp: () => this.openApp(false),
+      onWave: () => this.#send("pets:action", "waving"),
+      onSize: (size) => void this.#change({ size }),
+      onToggleLook: () => void this.#change({ cursorLook: !this.#kept.cursorLook }),
+      onToggleRoam: () => void this.#change({ roaming: !this.#kept.roaming }),
+      onToggleTop: () => void this.#change({ alwaysOnTop: !this.#kept.alwaysOnTop }),
+      onResetPos: () => void this.#resetPosition(),
+      onSettings: () => this.openApp(true),
+      onHide: () => void this.#change({ shown: false }),
     });
   }
-}
 
-function readJson(file: string): unknown {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return null;
+  answerRequests(): void {
+    registerPetIpc({
+      shelf: () => this.shelf(),
+      change: (settings) => this.#change(settings),
+      resetPosition: () => this.#resetPosition(),
+      importFrom: (folder) => this.#library.importFrom(folder),
+      remove: (id) => this.#library.remove(id),
+      catalog: (page, search) => this.#library.catalog(page, search),
+      install: (id) => this.#library.install(id),
+      view: () => this.#view(),
+      drag: (held) => (held ? this.#hold(true) : this.#letGo()),
+      openApp: () => this.openApp(false),
+      menu: () => {
+        if (!this.#window || this.#window.isDestroyed()) return;
+        if (this.#following) this.#letGo();
+        this.#popupMenu();
+      },
+    });
   }
 }

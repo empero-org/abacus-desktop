@@ -96,8 +96,12 @@ export interface Pet {
   description: string;
   /** Who made it, as its author signed it; null for one that does not say. */
   author: string | null;
-  /** Where it comes from: the app, its pets folder, or Codex's. */
-  source: "builtin" | "abacus" | "codex";
+  /** Where it comes from: the app, its pets folder, Codex's, or ~/.abacus/pets. */
+  source: "builtin" | "abacus" | "codex" | "local";
+  /** Still poster thumbnail as a data: URL, if available. */
+  preview?: string | null;
+  /** Sprite sheet version (v2 supports 16-direction cursor looking). */
+  version?: 1 | 2;
 }
 
 export interface PetSettings {
@@ -105,6 +109,10 @@ export interface PetSettings {
   /** The chosen pet's id. */
   pet: string;
   size: "small" | "medium" | "large";
+  cursorLook?: boolean;
+  roaming?: boolean;
+  statusBadge?: boolean;
+  alwaysOnTop?: boolean;
 }
 
 /** The pets there are, and the settings; what the settings page shows. */
@@ -112,6 +120,10 @@ export interface PetShelf extends PetSettings {
   pets: Pet[];
   /** The system decides where the pet sits and what covers it (Wayland). */
   placedBySystem: boolean;
+  cursorLook: boolean;
+  roaming: boolean;
+  statusBadge: boolean;
+  alwaysOnTop: boolean;
 }
 
 /** A pet in the online catalog (codex-pets.net). */
@@ -134,6 +146,8 @@ export interface PetView {
   /** Where the pointer is from the pet, for one that can look at it; null when it need not. */
   look: { dx: number; dy: number } | null;
   placedBySystem: boolean;
+  statusBadge: boolean;
+  action: "running-left" | "running-right" | "waving" | null;
 }
 
 /** The desktop pet: a small window of its own that shows what abacus is doing. */
@@ -143,6 +157,7 @@ export interface PetsBridge {
   /** Pick a folder with a `pet.json` and its sprite sheet; the shelf as it was when cancelled. */
   importPet(): Promise<PetShelf>;
   removePet(id: string): Promise<PetShelf>;
+  resetPosition?(): Promise<void>;
   /** A page of the online catalog. Nothing is fetched until this is called. */
   catalog(page: number, search: string): Promise<{ pets: CatalogPet[]; pages: number }>;
   install(id: string): Promise<PetShelf>;
@@ -153,6 +168,10 @@ export interface PetsBridge {
   /** For the pet's own window. */
   view(): Promise<PetView>;
   onView(listener: (view: PetView) => void): () => void;
+  /** Lightweight mood + look update without re-sending multi-MB sprite sheet data. */
+  onMood?(listener: (mood: PetView["mood"], look: PetView["look"]) => void): () => void;
+  /** Transient or roaming action pushed by the main process. */
+  onAction?(listener: (action: PetView["action"]) => void): () => void;
   /** The pointer moved, for an idle pet that can look at it. */
   onLook(listener: (look: PetView["look"]) => void): () => void;
   /** The pet is held and follows the pointer until it is let go. */
